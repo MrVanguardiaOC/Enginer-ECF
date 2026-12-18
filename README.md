@@ -287,13 +287,11 @@ Funciones sueltas: `extraerDatosImpresion(xml)` saca los datos y `urlCodigoQR(da
 arma el enlace del QR (`ConsultaTimbre`, o `ConsultaTimbreFC` para el consumo menor de RD$250,000).
 
 > [!WARNING]
-> **Sin confirmar contra la documentación oficial.** El sitio de la DGII no se pudo abrir
-> desde aquí, así que el formato se armó con lo que citan guías de terceros del
-> Informe Técnico de la representación impresa. Revísalo con el informe vigente antes de producción:
+> **Pendiente de validar contra el Informe Técnico de la representación impresa vigente.**
+> Antes de usarlo en producción, confirma con la DGII:
 > - Mayúsculas y orden de los parámetros del QR, y que el monto lleve 2 decimales.
->   Las funciones viejas `generateEcfQRCodeURL` y `generateFcQRCodeURL` se dejaron como estaban.
-> - El formato de la fecha de firma en el QR: se usó `dd-MM-yyyy HH:mm:ss`
->   (una guía lo escribe `dd-MMyyyy`, que parece un error).
+>   Las funciones anteriores `generateEcfQRCodeURL` y `generateFcQRCodeURL` se mantienen sin cambios.
+> - El formato de la fecha de firma en el QR (se usa `dd-MM-yyyy HH:mm:ss`).
 > - El texto de la leyenda de envío diferido y de contingencia.
 > - Municipio y provincia salen como códigos, no como nombres.
 > - Cuándo se permite el rollo de 80 mm.

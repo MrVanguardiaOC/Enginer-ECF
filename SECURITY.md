@@ -130,10 +130,10 @@ motor protege solo, lo que te toca a ti y cómo reportar un problema.
 - **Cola con varios procesos.** `AlmacenArchivo` es para un solo proceso. Con
   varios, implementa `AlmacenCola` en tu base de datos con llave única y
   control de versión.
-- **Representación impresa.** El formato del QR y las leyendas no se pudieron
-  confirmar contra el documento oficial de la DGII (ver README).
+- **Representación impresa.** El formato del QR y las leyendas están pendientes
+  de validar contra el Informe Técnico vigente de la DGII (ver README).
 - **Códigos 3 y 4 de ConsultaEstado** (En Proceso, Aceptado Condicional) se
-  reconocen igual que en ConsultaResultado; no se pudo confirmar en la
+  tratan igual que en ConsultaResultado; pendiente de validar en la
   documentación oficial de ese servicio.
 
 ---
