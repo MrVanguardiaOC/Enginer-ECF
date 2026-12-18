@@ -1,0 +1,20 @@
+# Dependencias y compilados
+node_modules/
+# dist/ se sube a propósito: así pnpm instala el motor desde GitHub sin compilar nada
+coverage/
+
+# Secretos: nunca subas tu certificado ni su contraseña
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.pem
+*.key
+# El certificado de prueba público que usan las pruebas sí se incluye
+!src/__tests__/sample/SAMPLE_CERT.p12
+!src/__tests__/sample/alice.key
+
+# Archivos temporales
+*.log
+.DS_Store
