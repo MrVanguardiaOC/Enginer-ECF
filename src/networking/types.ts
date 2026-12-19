@@ -10,13 +10,31 @@ export interface Mensaje {
   valor: string;
   codigo: number;
 }
-export type TrackStatusCode = 0 | 1 | 2 | 3 | 4; //No encontrado, Aceptado, Rechazado, En Proceso, Aceptado Condicional
+/**
+ * Código del resultado de un envío (Consulta Resultado, Descripción Técnica
+ * de Facturación Electrónica v1.6 de la DGII, pág. 19 y 20):
+ *
+ * - 0 No encontrado: el trackId no existe o el envío no se ha procesado.
+ * - 1 Aceptado.
+ * - 2 Rechazado: `mensajes` trae los motivos.
+ * - 3 En Proceso: la DGII todavía lo valida. La Norma General 01-2020,
+ *   art. 3, literal b, iv, le da 24 horas para comunicar el resultado.
+ * - 4 Aceptado Condicional: se aceptó con observaciones que no ameritan
+ *   rechazo; hay 15 días hábiles para subsanarlas (ver `revisarPlazosDGII`).
+ */
+export type TrackStatusCode = 0 | 1 | 2 | 3 | 4;
 export interface TrackingStatusResponse {
   trackId: string;
   codigo: TrackStatusCode;
   estado: TrackStatusEnum;
   rnc: string;
   encf: string;
+  /**
+   * `true` si el e-NCF quedó consumido y no se puede volver a usar; `false`
+   * si el envío se rechazó antes de consumirlo (por ejemplo, por un error de
+   * firma o de estructura) y se puede reenviar con el mismo e-NCF.
+   * Descripción Técnica de Facturación Electrónica v1.6, Consulta Resultado.
+   */
   secuenciaUtilizada: boolean;
   fechaRecepcion: string;
   mensajes?: Mensaje[];

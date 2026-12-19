@@ -30,6 +30,11 @@ export interface ItemImpresion {
   linea: number;
   /** 1: ITBIS 18 %, 2: ITBIS 16 %, 3: ITBIS 0 %, 4: exento, 0: no facturable. */
   indicadorFacturacion?: number;
+  /**
+   * Código del ítem (el primero de `TablaCodigosItem`), si el emisor lo usa.
+   * Decreto 254-06, art. 8.1, literal d.
+   */
+  codigo?: string;
   nombre: string;
   descripcion?: string;
   cantidad: number;
@@ -37,6 +42,19 @@ export interface ItemImpresion {
   precioUnitario: number;
   descuento?: number;
   recargo?: number;
+  monto: number;
+  /** Grados de alcohol, para el ISC de alcoholes. */
+  gradosAlcohol?: number;
+  /** Precio de venta al por menor (`PrecioUnitarioReferencia`). */
+  precioReferencia?: number;
+}
+
+/** Un descuento o recargo global (sección D). */
+export interface AjusteImpresion {
+  tipo: 'descuento' | 'recargo';
+  descripcion?: string;
+  /** Porcentaje, cuando `TipoValor` es `%`. */
+  porcentaje?: number;
   monto: number;
 }
 
@@ -47,6 +65,12 @@ export interface TotalesImpresion {
   totalITBIS?: number;
   totalISCEspecifico?: number;
   totalISCAdvalorem?: number;
+  /** Propina legal (código 001). */
+  propinaLegal?: number;
+  /** Contribución al Desarrollo de las Telecomunicaciones (código 002). */
+  cdt?: number;
+  /** Demás impuestos adicionales que no son ISC (003 a 005). */
+  otrosImpuestos?: number;
   montoImpuestoAdicional?: number;
   montoNoFacturable?: number;
   montoTotal: number;
@@ -81,6 +105,8 @@ export interface DatosImpresion {
   };
   moneda?: { tipo: string; tipoCambio?: number };
   items: ItemImpresion[];
+  /** Descuentos y recargos globales. */
+  ajustes: AjusteImpresion[];
   totales: TotalesImpresion;
 }
 
@@ -147,6 +173,7 @@ export const extraerDatosImpresion = (xmlFirmado: string): DatosImpresion => {
     .map((nodo, i) => ({
       linea: numero(xml.texto('NumeroLinea', nodo)) ?? i + 1,
       indicadorFacturacion: numero(xml.texto('IndicadorFacturacion', nodo)),
+      codigo: xml.texto('TablaCodigosItem/CodigosItem/CodigoItem', nodo),
       nombre: xml.texto('NombreItem', nodo) ?? '',
       descripcion: xml.texto('DescripcionItem', nodo),
       cantidad: numero(xml.texto('CantidadItem', nodo)) ?? 0,
@@ -155,6 +182,23 @@ export const extraerDatosImpresion = (xmlFirmado: string): DatosImpresion => {
       descuento: numero(xml.texto('DescuentoMonto', nodo)),
       recargo: numero(xml.texto('RecargoMonto', nodo)),
       monto: numero(xml.texto('MontoItem', nodo)) ?? 0,
+      gradosAlcohol: numero(xml.texto('GradosAlcohol', nodo)),
+      precioReferencia: numero(xml.texto('PrecioUnitarioReferencia', nodo)),
+    }));
+
+  const ajustes: AjusteImpresion[] = xml
+    .nodos('DescuentosORecargos/DescuentoORecargo')
+    .map((nodo) => ({
+      tipo:
+        xml.texto('TipoAjuste', nodo) === 'R'
+          ? ('recargo' as const)
+          : ('descuento' as const),
+      descripcion: xml.texto('DescripcionDescuentooRecargo', nodo),
+      porcentaje:
+        xml.texto('TipoValor', nodo) === '%'
+          ? numero(xml.texto('ValorDescuentooRecargo', nodo))
+          : undefined,
+      monto: numero(xml.texto('MontoDescuentooRecargo', nodo)) ?? 0,
     }));
 
   const total = (campo: string) =>
@@ -164,6 +208,17 @@ export const extraerDatosImpresion = (xmlFirmado: string): DatosImpresion => {
     const valores = xml
       .nodos('Encabezado/Totales/ImpuestosAdicionales/ImpuestoAdicional')
       .map((nodo) => numero(xml.texto(campo, nodo)))
+      .filter((v): v is number => v !== undefined);
+    return valores.length
+      ? Math.round(valores.reduce((a, b) => a + b, 0) * 100) / 100
+      : undefined;
+  };
+  /** Suma `OtrosImpuestosAdicionales` de los códigos indicados. */
+  const otrosDe = (codigos: readonly string[]): number | undefined => {
+    const valores = xml
+      .nodos('Encabezado/Totales/ImpuestosAdicionales/ImpuestoAdicional')
+      .filter((nodo) => codigos.includes(xml.texto('TipoImpuesto', nodo) ?? ''))
+      .map((nodo) => numero(xml.texto('OtrosImpuestosAdicionales', nodo)))
       .filter((v): v is number => v !== undefined);
     return valores.length
       ? Math.round(valores.reduce((a, b) => a + b, 0) * 100) / 100
@@ -218,6 +273,7 @@ export const extraerDatosImpresion = (xmlFirmado: string): DatosImpresion => {
         }
       : undefined,
     items,
+    ajustes,
     totales: {
       montoGravadoTotal: total('MontoGravadoTotal'),
       montoExento: total('MontoExento'),
@@ -226,6 +282,9 @@ export const extraerDatosImpresion = (xmlFirmado: string): DatosImpresion => {
         'MontoImpuestoSelectivoConsumoEspecifico'
       ),
       totalISCAdvalorem: sumaImpuesto('MontoImpuestoSelectivoConsumoAdvalorem'),
+      propinaLegal: otrosDe(['001']),
+      cdt: otrosDe(['002']),
+      otrosImpuestos: otrosDe(['003', '004', '005']),
       montoImpuestoAdicional: total('MontoImpuestoAdicional'),
       montoNoFacturable: total('MontoNoFacturable'),
       montoTotal: montoTotal ?? 0,

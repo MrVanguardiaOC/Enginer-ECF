@@ -9,6 +9,7 @@ import { isSummaryInvoice } from '../utils/isSummaryInvoice';
 import { nombreArchivoECF } from '../validation/encf';
 import { validarECFAntesDeEnviar } from '../validation/preEnvio';
 import { AlmacenMemoria } from './AlmacenMemoria';
+import { leerFechaHoraFirma, marcasDePlazo } from './plazos';
 import { AlmacenCola, ESTADOS_FINALES, EstadoCola, ItemCola } from './tipos';
 
 /** Lo que la cola necesita de `ECF`. Así puedes pasar un doble en pruebas. */
@@ -53,6 +54,11 @@ export interface OpcionesColaEnvios {
   alCambiarEstado?: (item: ItemCola, anterior: EstadoCola | undefined) => void;
   /** Se llama si `procesar()` falla en una pasada automática. */
   alError?: (error: unknown) => void;
+  /**
+   * Feriados (`YYYY-MM-DD`) que no cuentan en los 15 días hábiles para
+   * subsanar un Aceptado Condicional. Sábados y domingos ya se saltan.
+   */
+  feriados?: readonly string[];
 }
 
 export interface OpcionesEncolar {
@@ -139,7 +145,7 @@ export class ColaEnvios {
   private readonly op: Required<
     Omit<
       OpcionesColaEnvios,
-      'almacen' | 'firmante' | 'alCambiarEstado' | 'alError'
+      'almacen' | 'firmante' | 'alCambiarEstado' | 'alError' | 'feriados'
     >
   >;
   private pasada?: Promise<ResultadoPasada>;
@@ -236,6 +242,7 @@ export class ColaEnvios {
       rfce,
       codigoSeguridad,
       rncComprador: lector.texto('Encabezado/Comprador/RNCComprador'),
+      firmadoEn: leerFechaHoraFirma(lector.texto('FechaHoraFirma')),
       huella: suHuella,
       nombreArchivo: nombreArchivoECF(rncEmisor, encf),
       estado: 'pendiente',
@@ -357,11 +364,13 @@ export class ColaEnvios {
     item: ItemCola,
     cambios: Partial<ItemCola>
   ): Promise<ItemCola | undefined> {
+    const ahora = this.op.ahora();
     const nuevo: ItemCola = {
       ...item,
       ...cambios,
+      ...marcasDePlazo(item, cambios, ahora, this.opciones.feriados),
       version: item.version + 1,
-      actualizado: this.op.ahora(),
+      actualizado: ahora,
     };
     if (!(await this.almacen.actualizar(nuevo, item.version))) return undefined;
     this.avisar(nuevo, item.estado);

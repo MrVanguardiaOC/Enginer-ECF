@@ -48,6 +48,28 @@ export interface ItemCola {
      */
     envioIncierto: boolean;
     trackId?: string;
+    /**
+     * Momento en que la DGII dio el trackId y el documento quedó En proceso. La
+     * DGII debe comunicar el resultado en 24 horas (Norma 01-20, art. 3, literal b, iv).
+     */
+    enProcesoDesde?: number;
+    /**
+     * Momento en que se supo que quedó Aceptado Condicional. Desde la
+     * notificación hay 15 días hábiles para subsanar la irregularidad
+     * (Norma 01-20, art. 3, literal b, iii). Ver `revisarPlazosDGII`.
+     */
+    aceptadoCondicionalEn?: number;
+    /**
+     * Final del día 15 hábil (hora de RD) desde `aceptadoCondicionalEn`, sin
+     * sábados, domingos ni los `feriados` de la cola (Ley 107-13, art. 20).
+     */
+    subsanarAntesDe?: number;
+    /**
+     * Momento (epoch ms) de la firma, leído de `FechaHoraFirma` como hora de
+     * República Dominicana (UTC-4). Sirve para el plazo de 72 horas de envío en
+     * contingencia. Ver `revisarPlazosDGII`.
+     */
+    firmadoEn?: number;
     mensajes?: Mensaje[];
     ultimoError?: string;
     creado: number;

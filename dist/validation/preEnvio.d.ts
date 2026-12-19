@@ -1,3 +1,4 @@
+import { OpcionesCuadreTotales } from './cuadreTotales';
 /**
  * Validaciones de un e-CF antes de enviarlo a la DGII o al receptor.
  *
@@ -37,6 +38,11 @@ export interface OpcionesValidacionECF {
     requiereFirma?: boolean;
     /** Fecha de referencia para revisar fechas futuras. Por defecto, ahora. */
     ahora?: Date;
+    /**
+     * Cuadre de ítems y totales (`revisarCuadreTotales`). Por defecto se
+     * revisa con sus opciones por defecto; `false` lo apaga.
+     */
+    cuadre?: OpcionesCuadreTotales | false;
 }
 /**
  * Revisa un e-CF (XML) antes de enviarlo.
@@ -53,6 +59,8 @@ export interface OpcionesValidacionECF {
  * - Una factura de crédito fiscal (31) sin `RNCComprador`.
  * - Una factura de consumo (32) de RD$250,000 o más sin identificación del
  *   comprador.
+ * - Falta `FechaVencimientoSecuencia` en un tipo que no sea 32 ni 34, no es
+ *   una fecha real o ya venció a la fecha de emisión.
  * - Falta la firma, cuando se pide `requiereFirma`.
  * - El XML trae `<!DOCTYPE>` o `<!ENTITY>`.
  * - Una nota de débito (33) o crédito (34) sin `NCFModificado` o
@@ -64,10 +72,28 @@ export interface OpcionesValidacionECF {
  * - El RNC o la cédula no pasan el dígito verificador (hay números viejos
  *   válidos que no lo pasan).
  * - `FechaEmision` es una fecha futura.
+ * - Un tipo 32 o 34 trae `FechaVencimientoSecuencia`, o la fecha pasa del
+ *   31 de diciembre del año siguiente a la emisión.
  * - Una factura de consumo de RD$250,000 o más sin nombre del comprador.
  * - Una nota de crédito de más de 30 días, que ya no rebaja el ITBIS.
+ *
+ * Además revisa los campos condicionales del Formato e-CF v1.0 (fecha límite
+ * de pago, otra moneda, códigos de provincia, municipio y unidad de medida) y
+ * el cuadre de los ítems con los totales (`revisarCuadreTotales`).
  *
  * @param xml e-CF en XML, firmado o no
  * @param opciones Ver `OpcionesValidacionECF`
  */
 export declare const validarECFAntesDeEnviar: (xml: string, opciones?: OpcionesValidacionECF) => ResultadoValidacionECF;
+/**
+ * Tipo de e-CF equivalente a cada tipo de NCF de papel (serie B), para el
+ * reemplazo de contingencia: B01 → 31, B02 → 32, B03 → 33, B04 → 34,
+ * B11 → 41, B13 → 43, B14 → 44, B15 → 45, B16 → 46, B17 → 47.
+ */
+export declare const TIPO_ECF_POR_TIPO_NCF: Readonly<Record<string, number>>;
+/**
+ * `true` si el e-CF reemplaza un comprobante no electrónico emitido en
+ * contingencia (`CodigoModificacion` 4). Ese e-CF se envía solo a la DGII,
+ * nunca al receptor (Informe Técnico de e-CF, §19, numeral 2.3).
+ */
+export declare const esReemplazoContingencia: (xml: string) => boolean;

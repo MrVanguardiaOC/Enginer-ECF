@@ -17,6 +17,45 @@ import {
 const muestra = (ruta: string) =>
   fs.readFileSync(path.resolve(__dirname, ruta), 'utf8');
 
+/**
+ * Reparte el monto total entre los ítems, en centavos, para que el detalle
+ * cuadre con los totales. Si el monto no es un número válido, los ítems van
+ * en cero (esas pruebas revisan el monto, no el cuadre).
+ */
+const montosItems = (monto: string, items: number): string[] => {
+  const centavos = /^\d+(\.\d{1,2})?$/.test(monto)
+    ? Math.round(Number(monto) * 100)
+    : 0;
+  return Array.from({ length: items }, (_, i) => {
+    const parte = Math.floor(centavos / items);
+    return ((i === 0 ? centavos - parte * (items - 1) : parte) / 100).toFixed(
+      2
+    );
+  });
+};
+
+/** Ítems exentos (tasa 0 en exportaciones) con el monto repartido. */
+const itemsDe = (tipo: string, monto: string, items: number) =>
+  montosItems(monto, items)
+    .map(
+      (m, i) =>
+        `<Item><NumeroLinea>${i + 1}</NumeroLinea><IndicadorFacturacion>${tipo === '46' ? 3 : 4}</IndicadorFacturacion><NombreItem>Servicio</NombreItem><IndicadorBienoServicio>2</IndicadorBienoServicio><CantidadItem>1</CantidadItem><PrecioUnitarioItem>${m}</PrecioUnitarioItem><MontoItem>${m}</MontoItem></Item>`
+    )
+    .join('');
+
+/** Totales que cuadran con `itemsDe`. */
+const totalesDe = (tipo: string, monto: string, items: number) => {
+  const base = montosItems(monto, items)
+    .reduce((a, m) => a + Math.round(Number(m) * 100), 0)
+    .toString();
+  const valor = (Number(base) / 100).toFixed(2);
+  return items === 0
+    ? ''
+    : tipo === '46'
+      ? `<MontoGravadoTotal>${valor}</MontoGravadoTotal><MontoGravadoI3>${valor}</MontoGravadoI3><ITBIS3>0</ITBIS3><TotalITBIS>0.00</TotalITBIS><TotalITBIS3>0.00</TotalITBIS3>`
+      : `<MontoExento>${valor}</MontoExento>`;
+};
+
 /** e-CF mínimo para las pruebas. Un texto vacío deja fuera ese campo. */
 const ecf = ({
   tipo = '31',
@@ -30,16 +69,19 @@ const ecf = ({
   firma = false,
   indicador = '',
   referencia = '',
+  vencimiento = ['32', '34'].includes(tipo)
+    ? ''
+    : `31-12-${Number(fecha.slice(-4)) + 1}`,
 } = {}) => `<?xml version="1.0" encoding="utf-8"?>
 <ECF>
   <Encabezado>
     <Version>1.0</Version>
-    <IdDoc><TipoeCF>${tipo}</TipoeCF><eNCF>${encf}</eNCF>${indicador ? `<IndicadorNotaCredito>${indicador}</IndicadorNotaCredito>` : ''}</IdDoc>
+    <IdDoc><TipoeCF>${tipo}</TipoeCF><eNCF>${encf}</eNCF>${vencimiento ? `<FechaVencimientoSecuencia>${vencimiento}</FechaVencimientoSecuencia>` : ''}${indicador ? `<IndicadorNotaCredito>${indicador}</IndicadorNotaCredito>` : ''}${['41', '43', '47'].includes(tipo) ? '' : '<TipoIngresos>01</TipoIngresos>'}<TipoPago>1</TipoPago></IdDoc>
     <Emisor><RNCEmisor>${rncEmisor}</RNCEmisor><FechaEmision>${fecha}</FechaEmision></Emisor>
     <Comprador>${rncComprador ? `<RNCComprador>${rncComprador}</RNCComprador>` : ''}${razonComprador ? `<RazonSocialComprador>${razonComprador}</RazonSocialComprador>` : ''}</Comprador>
-    <Totales><MontoTotal>${monto}</MontoTotal></Totales>
+    <Totales>${totalesDe(tipo, monto, items)}<MontoTotal>${monto}</MontoTotal></Totales>
   </Encabezado>
-  <DetallesItems>${'<Item><NumeroLinea>1</NumeroLinea></Item>'.repeat(items)}</DetallesItems>
+  <DetallesItems>${itemsDe(tipo, monto, items)}</DetallesItems>
   ${referencia ? `<InformacionReferencia>${referencia}</InformacionReferencia>` : ''}
   ${firma ? '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"></Signature>' : ''}
 </ECF>`;
@@ -219,6 +261,56 @@ describe('validarECFAntesDeEnviar', () => {
     ]);
   });
 
+  it('pide la fecha de vencimiento de la secuencia salvo en 32 y 34', () => {
+    const VENCE = 'Encabezado/IdDoc/FechaVencimientoSecuencia';
+    const sinVence = validarECFAntesDeEnviar(ecf({ vencimiento: '' }), {
+      ahora: AHORA,
+    });
+    expect(sinVence.errores.map((e) => e.campo)).toEqual([VENCE]);
+
+    const consumo = validarECFAntesDeEnviar(
+      ecf({ tipo: '32', encf: 'E320000000001', monto: '100.00' }),
+      { ahora: AHORA }
+    );
+    expect(consumo.errores).toEqual([]);
+    expect(consumo.advertencias).toEqual([]);
+
+    const consumoConVence = validarECFAntesDeEnviar(
+      ecf({
+        tipo: '32',
+        encf: 'E320000000001',
+        monto: '100.00',
+        vencimiento: '31-12-2021',
+      }),
+      { ahora: AHORA }
+    );
+    expect(consumoConVence.valido).toBe(true);
+    expect(consumoConVence.advertencias.map((e) => e.campo)).toEqual([VENCE]);
+  });
+
+  it('rechaza una secuencia vencida y avisa de un vencimiento fuera de rango', () => {
+    const VENCE = 'Encabezado/IdDoc/FechaVencimientoSecuencia';
+    const vencida = validarECFAntesDeEnviar(
+      ecf({ fecha: '02-01-2022', vencimiento: '31-12-2021' }),
+      { ahora: AHORA }
+    );
+    expect(vencida.valido).toBe(false);
+    expect(vencida.errores[0]).toMatchObject({ campo: VENCE });
+    expect(vencida.errores[0].mensaje).toContain('venció');
+
+    const mala = validarECFAntesDeEnviar(ecf({ vencimiento: '31-13-2021' }), {
+      ahora: AHORA,
+    });
+    expect(mala.errores.map((e) => e.campo)).toEqual([VENCE]);
+
+    const lejos = validarECFAntesDeEnviar(
+      ecf({ fecha: '01-04-2020', vencimiento: '31-12-2022' }),
+      { ahora: AHORA }
+    );
+    expect(lejos.valido).toBe(true);
+    expect(lejos.advertencias.map((e) => e.campo)).toEqual([VENCE]);
+  });
+
   it('pide ítems y, si se pide, la firma', () => {
     const r = validarECFAntesDeEnviar(ecf({ items: 0 }), {
       requiereFirma: true,
@@ -374,6 +466,25 @@ describe('aprobación comercial', () => {
     expect(xml).toContain(
       '<DetalleMotivoRechazo>Mercancía no recibida</DetalleMotivoRechazo>'
     );
+  });
+
+  it('no arma aprobación comercial para los tipos 32, 41, 43, 46 y 47', () => {
+    for (const tipo of [32, 41, 43, 46, 47]) {
+      expect(() =>
+        crearAprobacionComercial({
+          ...base,
+          encf: `E${tipo}0000000001`,
+          estado: EstadoAprobacionComercial.APROBADO,
+        })
+      ).toThrow(/no lleva aprobación comercial/);
+    }
+    expect(() =>
+      crearAprobacionComercial({
+        ...base,
+        encf: 'E450000000001',
+        estado: EstadoAprobacionComercial.APROBADO,
+      })
+    ).not.toThrow();
   });
 
   it('junta todos los problemas en un error', () => {

@@ -3,9 +3,14 @@
  *
  * El e-NCF tiene 13 caracteres: la serie `E`, dos dígitos del tipo de
  * comprobante y una secuencia de 10 dígitos. Ejemplo: `E310000000001`.
+ * Aviso 24-2019 de la DGII y Guía de Comprobantes Fiscales (Guía 5).
  */
 
-/** Tipos de comprobante fiscal electrónico y su nombre. */
+/**
+ * Tipos de comprobante fiscal electrónico y su nombre oficial. Del 31 al 45
+ * vienen del Aviso 24-2019; el 46 y el 47, de la Guía de Comprobantes
+ * Fiscales Especiales (NG 05-2019) y la Guía Informativa sobre NCF.
+ */
 export const TIPOS_ECF = {
   31: 'Factura de Crédito Fiscal Electrónica',
   32: 'Factura de Consumo Electrónica',
@@ -15,7 +20,7 @@ export const TIPOS_ECF = {
   43: 'Gastos Menores Electrónico',
   44: 'Regímenes Especiales Electrónico',
   45: 'Gubernamental Electrónico',
-  46: 'Exportaciones Electrónico',
+  46: 'Exportación Electrónico',
   47: 'Pagos al Exterior Electrónico',
 } as const;
 

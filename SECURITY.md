@@ -20,6 +20,7 @@ motor protege solo, lo que te toca a ti y cómo reportar un problema.
 - [Lo que el motor protege](#-lo-que-el-motor-protege)
 - [Lo que te toca a ti](#-lo-que-te-toca-a-ti)
 - [Privacidad de los datos](#-privacidad-de-los-datos)
+- [Obligaciones legales](#️-obligaciones-legales)
 - [Límites conocidos](#-límites-conocidos)
 - [Dependencias](#-dependencias)
 
@@ -29,9 +30,14 @@ motor protege solo, lo que te toca a ti y cómo reportar un problema.
 
 | Versión | Soporte |
 |---|:---:|
-| 2.2.x | ✅ |
-| 2.1.x | ✅ correcciones de seguridad |
-| 2.0.x | ⚠️ actualiza a 2.2 (correcciones de seguridad) |
+| 2.7.x | ✅ |
+| 2.6.x | ✅ correcciones de seguridad |
+| 2.5.x | ⚠️ actualiza a 2.7 |
+| 2.4.x | ⚠️ actualiza a 2.7 |
+| 2.3.x | ⚠️ actualiza a 2.7 |
+| 2.2.x | ⚠️ actualiza a 2.7 |
+| 2.1.x | ⚠️ actualiza a 2.7 |
+| 2.0.x | ⚠️ actualiza a 2.7 (correcciones de seguridad) |
 | 1.x (dgii-ecf original) | ❌ |
 
 ---
@@ -94,6 +100,11 @@ motor protege solo, lo que te toca a ti y cómo reportar un problema.
 - [ ] Usa `SimuladorDGII` solo en pruebas y nunca lo expongas a internet:
       acepta cualquier certificado que firme bien.
 - [ ] El PDF impreso lleva datos del cliente: compártelo solo con el comprador.
+- [ ] Revisa a diario `revisarPlazosDGII` sobre la cola: un Aceptado
+      Condicional tiene 15 días para subsanarse, y un e-CF firmado sin
+      conexión tiene 72 horas para llegar a la DGII.
+- [ ] Si un proveedor de servicios guarda tu certificado, confirma por
+      escrito cómo lo almacena y que puedes firmar con él cuando lo necesites.
 
 ---
 
@@ -116,6 +127,20 @@ motor protege solo, lo que te toca a ti y cómo reportar un problema.
 
 ---
 
+## ⚖️ Obligaciones legales
+
+| Obligación | Norma | Qué hace el motor |
+|---|---|---|
+| El certificado va en un dispositivo seguro bajo control exclusivo del titular | Ley 32-23, art. 6, párrafo II; art. 26, numeral 6 | Lee el `.p12` solo en memoria; no lo copia ni lo envía. Guardarlo bien te toca a ti. |
+| La DGII no almacena certificados digitales | Ley 32-23, art. 6, párrafo III | Ninguna llamada a la DGII lleva el certificado ni la llave, solo XML firmados. |
+| Un e-CF firmado y enviado no se modifica | Ley 32-23, art. 7; art. 26, numeral 7 | La cola rechaza otro XML con el mismo e-NCF (`ENCFDuplicadoError`). Una corrección va con nota de crédito o débito. |
+| Conservar los comprobantes y sus representaciones impresas por 10 años | Ley 11-92, art. 50, literal h; Ley 32-23, art. 26, numeral 11 | No borra nada por su cuenta. Respalda el almacén de la cola y tus XML firmados. |
+| Subsanar un Aceptado Condicional en 15 días | Norma General 01-2020, art. 3, literal b, iii | `revisarPlazosDGII` avisa cuánto queda. |
+| Enviar en no más de 72 horas los e-CF generados sin conexión | Guía Básica para ser Emisor Electrónico, enero 2025 (informativa); Ley 32-23, art. 21 | `revisarPlazosDGII` avisa desde las 48 horas y al vencer. |
+| Un proveedor que custodia certificados debe guardarlos de forma segura, mantener la confidencialidad y responder por el uso indebido | Guía Básica para ser Proveedor de Servicios de Facturación Electrónica, julio 2025 (informativa); Ley 32-23 | El motor no custodia certificados de terceros: cada titular firma con el suyo. |
+
+---
+
 ## ⚠️ Límites conocidos
 
 - **Confianza en el certificado.** La firma XML incluye su propio certificado.
@@ -130,11 +155,13 @@ motor protege solo, lo que te toca a ti y cómo reportar un problema.
 - **Cola con varios procesos.** `AlmacenArchivo` es para un solo proceso. Con
   varios, implementa `AlmacenCola` en tu base de datos con llave única y
   control de versión.
-- **Representación impresa.** El formato del QR y las leyendas están pendientes
-  de validar contra el Informe Técnico vigente de la DGII (ver README).
-- **Códigos 3 y 4 de ConsultaEstado** (En Proceso, Aceptado Condicional) se
-  tratan igual que en ConsultaResultado; pendiente de validar en la
-  documentación oficial de ese servicio.
+- **Representación impresa.** El contenido sigue el Decreto 254-06 y la Norma
+  01-2020; el formato del QR y las leyendas dependen del Informe Técnico de la
+  DGII (ver "Pendiente de validar" en el README).
+- **Códigos 3 y 4 de ConsultaEstado** (En proceso, Aceptado Condicional): su
+  significado está en la Norma 01-2020, art. 3, literal b; la numeración se
+  trata igual que en ConsultaResultado y depende de la documentación técnica
+  de ese servicio.
 
 ---
 

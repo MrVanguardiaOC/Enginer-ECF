@@ -1,6 +1,7 @@
 import { getCodeSixDigitfromSignature } from './getCodeSixDigitfromSignature';
 import Transformer from '../transformers';
 import { IECF, ImpuestoAdicional } from '../types/IECF';
+import { SUMMARY_INVOICE_LIMIT, parseMontoTotal } from './isSummaryInvoice';
 
 /**
  * Crea el resumen RFCE de una factura de consumo e-CF 32 para enviarlo a la DGII.
@@ -8,7 +9,8 @@ import { IECF, ImpuestoAdicional } from '../types/IECF';
  * @param rcf32Xml XML del e-CF 32 original, ya firmado
  * @returns El XML del RFCE y el código de seguridad (primeros 6 caracteres
  * de la firma)
- * @throws Error si el XML no es un e-CF, no es tipo 32 o no está firmado
+ * @throws Error si el XML no es un e-CF, no es tipo 32, suma RD$250,000 o
+ * más, o no está firmado
  */
 export function convertECF32ToRFCE(rcf32Xml: string): {
   xml: string;
@@ -31,6 +33,17 @@ export function convertECF32ToRFCE(rcf32Xml: string): {
   if (tipo !== '' && tipo !== '32') {
     throw new Error(
       `Solo un e-CF 32 (factura de consumo) se resume como RFCE; este es tipo ${tipo}`
+    );
+  }
+
+  // El RFCE es solo para facturas de consumo de menos de RD$250,000 (Formato
+  // RFCE v1.0); de ahí para arriba se envía el e-CF 32 completo.
+  const montoTotal = parseMontoTotal(
+    textoDe(rcf32.ECF.Encabezado.Totales?.MontoTotal)
+  );
+  if (montoTotal !== undefined && montoTotal >= SUMMARY_INVOICE_LIMIT) {
+    throw new Error(
+      `El RFCE es para facturas de consumo menores de RD$250,000; esta suma ${montoTotal} y se envía completa`
     );
   }
 
@@ -105,8 +118,28 @@ export function convertECF32ToRFCE(rcf32Xml: string): {
     },
   });
 
+  // El XSD del RFCE (v1.0) pide siempre <Comprador>, aunque todos sus hijos
+  // sean opcionales. Una factura de consumo sin datos del comprador lleva el
+  // elemento vacío, en su lugar: entre <Emisor> y <Totales>.
+  rfce.RFCE.Encabezado = conCompradorObligatorio(rfce.RFCE.Encabezado);
+
   return { xml: transform.json2xml(rfce), securityCode: CodigoSeguridadeCF };
 }
+
+const conCompradorObligatorio = (
+  encabezado: Record<string, unknown>
+): Record<string, unknown> => {
+  if (encabezado.Comprador) return encabezado;
+  const ordenado: Record<string, unknown> = {};
+  for (const [clave, valor] of Object.entries(encabezado)) {
+    if (clave === 'Totales' || clave === 'CodigoSeguridadeCF') {
+      if (!ordenado.Comprador) ordenado.Comprador = {};
+    }
+    ordenado[clave] = valor;
+  }
+  if (!ordenado.Comprador) ordenado.Comprador = {};
+  return ordenado;
+};
 
 const toArray = <T>(value: T | T[] | undefined | null): T[] => {
   if (value === undefined || value === null) {
@@ -153,4 +186,12 @@ const removeEmptyValues = (obj: any): any => {
     acc[key] = value;
     return acc;
   }, {} as any);
+};
+
+const textoDe = (valor: unknown): string | undefined => {
+  if (valor === undefined || valor === null) return undefined;
+  if (typeof valor === 'object') {
+    return (valor as { _text?: string })._text;
+  }
+  return String(valor);
 };

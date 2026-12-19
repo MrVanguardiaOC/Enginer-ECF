@@ -3,9 +3,17 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Digest = void 0;
+exports.Digest = exports.expandirVacios = void 0;
 const crypto_1 = __importDefault(require("crypto"));
 const xmldom_1 = require("@xmldom/xmldom");
+/**
+ * xmldom escribe un elemento vacío como `<Comprador/>`, pero la forma canónica
+ * (C14N) que firma la DGII lo escribe como `<Comprador></Comprador>`. Sin esto,
+ * un documento con una etiqueta vacía salía con un resumen distinto al que
+ * calcula cualquier verificador, y la firma no cuadraba.
+ */
+const expandirVacios = (xml) => xml.replace(/<([A-Za-z_][\w.:-]*)((?:\s+[^\s=/>]+="[^"]*")*)\s*\/>/g, '<$1$2></$1>');
+exports.expandirVacios = expandirVacios;
 /**
  * Resumen SHA-256 del XML canónico, calculado como lo hace la DGII (y su
  * implementación de referencia en .NET).
@@ -24,7 +32,7 @@ class Digest {
         Object.assign(root.attributes, this.sortElements(root.attributes));
         return crypto_1.default
             .createHash('sha256')
-            .update(doc.toString(), 'utf8')
+            .update((0, exports.expandirVacios)(doc.toString()), 'utf8')
             .digest('base64');
     };
     getAlgorithmName = () => 'http://www.w3.org/2001/04/xmlenc#sha256';

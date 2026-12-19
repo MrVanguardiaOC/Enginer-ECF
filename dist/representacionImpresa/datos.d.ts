@@ -23,6 +23,11 @@ export interface ItemImpresion {
     linea: number;
     /** 1: ITBIS 18 %, 2: ITBIS 16 %, 3: ITBIS 0 %, 4: exento, 0: no facturable. */
     indicadorFacturacion?: number;
+    /**
+     * Código del ítem (el primero de `TablaCodigosItem`), si el emisor lo usa.
+     * Decreto 254-06, art. 8.1, literal d.
+     */
+    codigo?: string;
     nombre: string;
     descripcion?: string;
     cantidad: number;
@@ -30,6 +35,18 @@ export interface ItemImpresion {
     precioUnitario: number;
     descuento?: number;
     recargo?: number;
+    monto: number;
+    /** Grados de alcohol, para el ISC de alcoholes. */
+    gradosAlcohol?: number;
+    /** Precio de venta al por menor (`PrecioUnitarioReferencia`). */
+    precioReferencia?: number;
+}
+/** Un descuento o recargo global (sección D). */
+export interface AjusteImpresion {
+    tipo: 'descuento' | 'recargo';
+    descripcion?: string;
+    /** Porcentaje, cuando `TipoValor` es `%`. */
+    porcentaje?: number;
     monto: number;
 }
 /** Totales del documento, tal como vienen en `Totales`. */
@@ -39,6 +56,12 @@ export interface TotalesImpresion {
     totalITBIS?: number;
     totalISCEspecifico?: number;
     totalISCAdvalorem?: number;
+    /** Propina legal (código 001). */
+    propinaLegal?: number;
+    /** Contribución al Desarrollo de las Telecomunicaciones (código 002). */
+    cdt?: number;
+    /** Demás impuestos adicionales que no son ISC (003 a 005). */
+    otrosImpuestos?: number;
     montoImpuestoAdicional?: number;
     montoNoFacturable?: number;
     montoTotal: number;
@@ -75,6 +98,8 @@ export interface DatosImpresion {
         tipoCambio?: number;
     };
     items: ItemImpresion[];
+    /** Descuentos y recargos globales. */
+    ajustes: AjusteImpresion[];
     totales: TotalesImpresion;
 }
 /**

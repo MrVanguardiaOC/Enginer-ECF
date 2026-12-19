@@ -18,4 +18,7 @@ __exportStar(require("./identificadores"), exports);
 __exportStar(require("./encf"), exports);
 __exportStar(require("./preEnvio"), exports);
 __exportStar(require("./aprobacionComercial"), exports);
+__exportStar(require("./anulacion"), exports);
+__exportStar(require("./estructuraXSD"), exports);
+__exportStar(require("./cuadreTotales"), exports);
 //# sourceMappingURL=index.js.map

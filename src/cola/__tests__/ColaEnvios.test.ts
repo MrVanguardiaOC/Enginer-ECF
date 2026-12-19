@@ -17,6 +17,13 @@ import {
   ENCFDuplicadoError,
   EstadoCola,
   ItemCola,
+  leerFechaHoraFirma,
+  revisarPlazosDGII,
+  sumarDiasHabiles,
+  feriadosRD,
+  plazosContingencia,
+  DIAS_PARA_SUBSANAR,
+  PLAZO_ENVIO_CONTINGENCIA_MS,
 } from '..';
 
 const cert = certificadoDePrueba();
@@ -168,6 +175,149 @@ describe('ColaEnvios contra la DGII simulada', () => {
     } finally {
       await propia.detener();
     }
+  });
+
+  it('anota los plazos de la Norma 01-20: 24 horas En proceso y 15 días hábiles para subsanar', async () => {
+    const propia = new SimuladorDGII({ decidir: () => ({ codigo: 4 }) });
+    await propia.iniciar();
+    try {
+      const cliente = new ECF(cert, ENVIRONMENT.DEV, {
+        urlsBase: propia.urlsBase,
+        httpClient: axios.create(),
+        retry: { retries: 0 },
+      });
+      const cola = new ColaEnvios(cliente, opcionesRapidas);
+      await cola.encolar(ecfFirmadoDeEjemplo({ secuencia: 110 }));
+      const envio = reloj;
+      await cola.procesar();
+      const enProceso = await cola.obtener('101850043', 'E310000000110');
+      expect(enProceso?.estado).toBe('esperandoResultado');
+      expect(enProceso?.enProcesoDesde).toBe(envio);
+      expect(revisarPlazosDGII(enProceso!, envio + 60_000)).toEqual([]);
+      const tarde = revisarPlazosDGII(enProceso!, envio + 25 * 3_600_000);
+      expect(tarde.map((a) => a.tipo)).toEqual(['enProcesoVencido']);
+      expect(tarde[0].mensaje).toContain('24 horas');
+
+      await hastaTerminar(cola);
+      const item = await cola.obtener('101850043', 'E310000000110');
+      expect(item?.estado).toBe('aceptadoCondicional');
+      // Notificado el martes 15-12-2026: los 15 días hábiles empiezan el 16 y
+      // terminan el martes 05-01-2027 a medianoche, hora de RD (Ley 107-13,
+      // art. 20)
+      expect(item!.subsanarAntesDe).toBe(Date.UTC(2027, 0, 6, 3, 59, 59, 999));
+      expect(
+        revisarPlazosDGII(item!, item!.aceptadoCondicionalEn! + 1).map(
+          (a) => a.tipo
+        )
+      ).toEqual(['subsanacionPendiente']);
+      expect(
+        revisarPlazosDGII(item!, item!.subsanarAntesDe! + 1).map((a) => a.tipo)
+      ).toEqual(['subsanacionVencida']);
+    } finally {
+      await propia.detener();
+    }
+  });
+
+  it('cuenta días hábiles sin fines de semana ni feriados (Ley 107-13, art. 20)', () => {
+    // Viernes 04-12-2026, 15:00 hora de RD
+    const viernes = Date.UTC(2026, 11, 4, 19, 0, 0);
+    // Empieza el lunes 7: 1 día hábil vence el lunes 7 a medianoche de RD
+    expect(sumarDiasHabiles(viernes, 1)).toBe(
+      Date.UTC(2026, 11, 8, 3, 59, 59, 999)
+    );
+    // Con el lunes 7 feriado, pasa al martes 8
+    expect(sumarDiasHabiles(viernes, 1, ['2026-12-07'])).toBe(
+      Date.UTC(2026, 11, 9, 3, 59, 59, 999)
+    );
+    // 15 días hábiles desde el viernes 4: del lunes 7 al viernes 25
+    expect(sumarDiasHabiles(viernes, DIAS_PARA_SUBSANAR)).toBe(
+      Date.UTC(2026, 11, 26, 3, 59, 59, 999)
+    );
+    // Con el 25 de diciembre feriado, el día 15 es el lunes 28
+    expect(sumarDiasHabiles(viernes, DIAS_PARA_SUBSANAR, ['2026-12-25'])).toBe(
+      Date.UTC(2026, 11, 29, 3, 59, 59, 999)
+    );
+  });
+
+  it('calcula los feriados con la Ley 139-97', () => {
+    expect(feriadosRD(2026)).toEqual([
+      '2026-01-01',
+      '2026-01-05', // Reyes, martes 6 → lunes 5
+      '2026-01-21',
+      '2026-01-26',
+      '2026-02-27',
+      '2026-04-03', // Viernes Santo
+      '2026-05-04', // Trabajo, viernes 1 → lunes 4
+      '2026-06-04', // Corpus Christi
+      '2026-08-16',
+      '2026-09-24',
+      '2026-11-09', // Constitución, viernes 6 → lunes 9
+      '2026-12-25',
+    ]);
+    expect(feriadosRD(2027).slice(0, 4)).toEqual([
+      '2027-01-01',
+      '2027-01-04',
+      '2027-01-21',
+      '2027-01-25',
+    ]);
+  });
+
+  it('calcula los plazos de contingencia del Instructivo de la DGII', () => {
+    const inicio = Date.UTC(2026, 11, 1, 14, 0, 0); // martes 01-12-2026
+    const plazos = plazosContingencia(inicio);
+    expect(plazos.finSerieB).toBe(Date.UTC(2026, 11, 17, 3, 59, 59, 999));
+    expect(plazos.envioSustitutos).toBe(Date.UTC(2027, 0, 16, 3, 59, 59, 999));
+    const terminada = plazosContingencia(
+      inicio,
+      Date.UTC(2026, 11, 5, 14, 0, 0)
+    );
+    expect(terminada.envioSustitutos).toBe(
+      Date.UTC(2027, 0, 5, 3, 59, 59, 999)
+    );
+    expect(PLAZO_ENVIO_CONTINGENCIA_MS).toBe(72 * 3_600_000);
+  });
+
+  it('no avisa plazos de lo aceptado ni de lo rechazado', async () => {
+    const cola = new ColaEnvios(ecf, opcionesRapidas);
+    await cola.encolar(ecfFirmadoDeEjemplo({ secuencia: 111 }));
+    await hastaTerminar(cola);
+    const item = await cola.obtener('101850043', 'E310000000111');
+    expect(item?.estado).toBe('aceptado');
+    expect(item?.subsanarAntesDe).toBeUndefined();
+    expect(revisarPlazosDGII(item!, reloj + 30 * 86_400_000)).toEqual([]);
+  });
+
+  it('avisa el plazo de 72 horas desde la firma mientras el e-CF no llega a la DGII', async () => {
+    const cola = new ColaEnvios(ecf, opcionesRapidas);
+    await cola.encolar(ecfFirmadoDeEjemplo({ secuencia: 112 }));
+    const pendiente = await cola.obtener('101850043', 'E310000000112');
+    // El ejemplo se firma el 15-12-2026 a las 10:30:00, hora de RD (UTC-4).
+    const firma = Date.UTC(2026, 11, 15, 14, 30, 0);
+    expect(pendiente?.firmadoEn).toBe(firma);
+    const hora = 3_600_000;
+    expect(revisarPlazosDGII(pendiente!, firma + hora)).toEqual([]);
+    expect(
+      revisarPlazosDGII(pendiente!, firma + 50 * hora).map((a) => a.tipo)
+    ).toEqual(['envioPorVencer']);
+    const tarde = revisarPlazosDGII(pendiente!, firma + 73 * hora);
+    expect(tarde.map((a) => a.tipo)).toEqual(['envioFueraDePlazo']);
+    expect(tarde[0].vence).toBe(firma + 72 * hora);
+    expect(tarde[0].mensaje).toContain('72 horas');
+
+    await hastaTerminar(cola);
+    const enviado = await cola.obtener('101850043', 'E310000000112');
+    expect(enviado?.estado).toBe('aceptado');
+    expect(revisarPlazosDGII(enviado!, firma + 73 * hora)).toEqual([]);
+  });
+
+  it('lee FechaHoraFirma como hora de República Dominicana', () => {
+    expect(leerFechaHoraFirma('01-01-2027 00:00:00')).toBe(
+      Date.UTC(2027, 0, 1, 4, 0, 0)
+    );
+    expect(leerFechaHoraFirma('31-02-2026 10:00:00')).toBeUndefined();
+    expect(leerFechaHoraFirma('15-12-2026 24:00:00')).toBeUndefined();
+    expect(leerFechaHoraFirma('2026-12-15 10:30:00')).toBeUndefined();
+    expect(leerFechaHoraFirma(undefined)).toBeUndefined();
   });
 
   it('se rinde después de maxIntentos y deja reintentar a mano', async () => {

@@ -1,8 +1,11 @@
 import PDFDocument from 'pdfkit';
-import QRCode from 'qrcode';
 import { ENVIRONMENT } from '../networking/restClient';
-import { DatosImpresion, extraerDatosImpresion } from './datos';
-import { urlCodigoQR } from './qr';
+import { DatosImpresion, ItemImpresion, extraerDatosImpresion } from './datos';
+import { crearCodigoQR, urlCodigoQR } from './qr';
+import {
+  abreviaturaUnidadMedida,
+  nombreUbicacion,
+} from '../tablas/codificacion';
 
 /** Tamaño de papel de la representación impresa. */
 export type FormatoImpresion = 'carta' | 'a4' | 'rollo80';
@@ -20,12 +23,88 @@ export interface OpcionesRepresentacionImpresa {
   logo?: Buffer;
   /**
    * Texto extra al pie (condiciones, garantía, cuenta bancaria). En un e-CF de
-   * envío diferido se agrega además una nota que lo indica.
+   * envío diferido o emitido en contingencia se agrega además la leyenda de
+   * la DGII (`LEYENDA_ENVIO_DIFERIDO`, `LEYENDA_CONTINGENCIA`).
    */
   leyenda?: string;
+  /**
+   * El e-CF se emitió en contingencia por falta de conectividad y se enviará
+   * dentro de las 72 horas: se imprime `LEYENDA_CONTINGENCIA` en lugar de la
+   * de envío diferido. Representación Impresa (Modelos ilustrativos) de la
+   * DGII, modelo 4.1, e Instructivo de Contingencia de Facturación
+   * Electrónica.
+   */
+  contingencia?: boolean;
+  /**
+   * Destino del ejemplar en los comprobantes que dan crédito fiscal o los
+   * modifican (31, 33, 34, 44 y 45). El Decreto 254-06, art. 9, pide la
+   * leyenda "Original para el adquirente o usuario" o "Copia para el emisor
+   * o vendedor". Por defecto `adquirente`; `false` la quita.
+   */
+  copia?: DestinoEjemplar | false;
   /** Fecha que se guarda en los metadatos del PDF. Por defecto, ahora. */
   creadoEn?: Date;
 }
+
+/** A quién va el ejemplar impreso (Decreto 254-06, art. 9). */
+export type DestinoEjemplar = 'adquirente' | 'emisor';
+
+/** Tipos que llevan la leyenda de original o copia (Decreto 254-06, art. 9). */
+export const TIPOS_CON_LEYENDA_DESTINO: readonly number[] = [
+  31, 33, 34, 44, 45,
+];
+
+/**
+ * Leyenda de original o copia que corresponde al e-CF, o `undefined` si el
+ * tipo no la lleva o se pidió quitarla.
+ */
+export const leyendaDestino = (
+  tipo: number,
+  copia: DestinoEjemplar | false = 'adquirente'
+): string | undefined => {
+  if (copia === false || !TIPOS_CON_LEYENDA_DESTINO.includes(tipo)) {
+    return undefined;
+  }
+  return copia === 'emisor'
+    ? 'Copia para el emisor o vendedor'
+    : 'Original para el adquirente o usuario';
+};
+
+/**
+ * Texto de la línea del detalle. Un ítem exento lleva la letra "E" a la
+ * izquierda de la descripción (Decreto 254-06, art. 8.1, literal e) y el
+ * código del ítem va delante del nombre cuando el emisor lo usa (literal d).
+ */
+export const textoLineaDetalle = (item: ItemImpresion): string =>
+  `${item.indicadorFacturacion === 4 ? 'E ' : ''}${
+    item.codigo ? `${item.codigo} · ` : ''
+  }${item.nombre}${
+    item.gradosAlcohol !== undefined ? ` · ${item.gradosAlcohol} % alc.` : ''
+  }${
+    item.precioReferencia !== undefined
+      ? ` · PVP ${item.precioReferencia.toFixed(2)}`
+      : ''
+  }`;
+
+/**
+ * Descripción de cada código de modificación, para imprimirlo "en palabras"
+ * (Informe Técnico de e-CF, §18.2.1; el 5 sale del XSD v1.0).
+ */
+export const CODIGOS_MODIFICACION: Readonly<Record<string, string>> = {
+  '1': 'Anula el NCF modificado',
+  '2': 'Corrige texto del comprobante fiscal modificado',
+  '3': 'Corrige montos del NCF modificado',
+  '4': 'Reemplazo NCF emitido en contingencia',
+  '5': 'Referencia factura de consumo electrónica',
+};
+
+/** e-NCF modificado con su fecha, para las notas de débito y crédito. */
+const textoNcfModificado = (
+  referencia: NonNullable<DatosImpresion['referencia']>
+): string =>
+  `e-NCF modificado: ${referencia.ncfModificado}${
+    referencia.fechaNCFModificado ? ` del ${referencia.fechaNCFModificado}` : ''
+  }`;
 
 const PT_POR_MM = 72 / 25.4;
 /** La DGII pide el QR a 2 cm o más del borde. */
@@ -78,7 +157,7 @@ const dibujarQR = (
   y: number,
   lado: number
 ): void => {
-  const qr = QRCode.create(url, { errorCorrectionLevel: 'M' });
+  const qr = crearCodigoQR(url);
   const n = qr.modules.size;
   const modulo = (lado - BLANCO_QR * 2) / n;
   doc.save();
@@ -104,16 +183,35 @@ const dibujarQR = (
   doc.restore();
 };
 
-/** Filas de totales que aplican a este documento. */
+/**
+ * Filas de totales que aplican a este documento, con los nombres del Informe
+ * Técnico de e-CF, §18.2.2: subtotal gravado y exento, total ISC, total
+ * ITBIS, CDT y propina legal, y los descuentos o recargos globales con su
+ * descripción y porcentaje.
+ */
 const filasTotales = (datos: DatosImpresion): [string, number][] => {
   const t = datos.totales;
+  const totalISC =
+    t.totalISCEspecifico !== undefined || t.totalISCAdvalorem !== undefined
+      ? Math.round(
+          ((t.totalISCEspecifico ?? 0) + (t.totalISCAdvalorem ?? 0)) * 100
+        ) / 100
+      : undefined;
+  const ajustes: [string, number][] = datos.ajustes.map((a) => [
+    `${a.tipo === 'descuento' ? 'Descuento' : 'Recargo'}${
+      a.descripcion ? ` ${a.descripcion}` : ''
+    }${a.porcentaje !== undefined ? ` (${a.porcentaje} %)` : ''}`,
+    a.tipo === 'descuento' ? -a.monto : a.monto,
+  ]);
   const filas: [string, number | undefined][] = [
+    ...ajustes,
     ['Subtotal gravado', t.montoGravadoTotal],
     ['Subtotal exento', t.montoExento],
-    ['Total ISC específico', t.totalISCEspecifico],
-    ['Total ISC ad valorem', t.totalISCAdvalorem],
+    ['Total ISC', totalISC],
     ['Total ITBIS', t.totalITBIS],
-    ['Impuestos adicionales', t.montoImpuestoAdicional],
+    ['CDT', t.cdt],
+    ['Propina legal', t.propinaLegal],
+    ['Otros impuestos', t.otrosImpuestos],
     ['Monto no facturable', t.montoNoFacturable],
     ['ITBIS retenido', t.totalITBISRetenido],
     ['ISR retenido', t.totalISRRetencion],
@@ -121,16 +219,40 @@ const filasTotales = (datos: DatosImpresion): [string, number][] => {
   return filas.filter((f): f is [string, number] => f[1] !== undefined);
 };
 
-/** Textos del pie: la leyenda del cliente y la nota de envío diferido. */
+/**
+ * Leyenda de un e-CF de envío diferido, tal como está en el modelo 3.1 de la
+ * Representación Impresa (Modelos ilustrativos) de la DGII.
+ */
+export const LEYENDA_ENVIO_DIFERIDO =
+  'e-CF emitido en modalidad Envío Diferido, podrá ser consultado para su validez fiscal, a partir de las veinticuatro (24) horas.';
+
+/**
+ * Leyenda de un e-CF emitido en contingencia por falta de conectividad,
+ * tal como está en el modelo 4.1 de la Representación Impresa (Modelos
+ * ilustrativos) de la DGII.
+ */
+export const LEYENDA_CONTINGENCIA =
+  'e-CF emitido en modalidad de Contingencia, el cual podrá ser consultado para su validez fiscal, a partir de las setenta y dos (72) horas.';
+
+/**
+ * Leyenda del documento que se entrega en envío diferido cuando todavía no
+ * se puede generar el e-CF (modelo 3.2). Ese documento no lleva e-NCF, QR,
+ * código de seguridad ni fecha de firma; `enlace` es la ruta del emisor donde
+ * el cliente podrá consultar su e-CF.
+ */
+export const leyendaDocumentoSinECF = (enlace: string): string =>
+  `Documento no válido para fines fiscales\n(${enlace}) donde podrá ser consultado el e-CF, a partir de las veinticuatro (24) horas.`;
+
+/** Textos del pie: la leyenda de la DGII y la del cliente. */
 const leyendasPie = (
   datos: DatosImpresion,
   opciones: OpcionesRepresentacionImpresa
 ): string[] => {
   const textos: string[] = [];
-  if (datos.envioDiferido) {
-    textos.push(
-      'Comprobante emitido en envío diferido: su validez fiscal se puede consultar en la DGII después de que se reciba.'
-    );
+  if (opciones.contingencia) {
+    textos.push(LEYENDA_CONTINGENCIA);
+  } else if (datos.envioDiferido) {
+    textos.push(LEYENDA_ENVIO_DIFERIDO);
   }
   if (opciones.leyenda) textos.push(opciones.leyenda);
   return textos;
@@ -155,6 +277,7 @@ const dibujarHoja = (
   const ancho = doc.page.width - MARGEN * 2;
   const altoPie = LADO_QR + 44;
   const limiteInferior = () => doc.page.height - MARGEN - altoPie;
+  const destino = leyendaDestino(datos.tipo, opciones.copia);
 
   const columnas: Columna[] = [
     { titulo: 'Cant.', ancho: 40, alinear: 'right' },
@@ -197,8 +320,12 @@ const dibujarHoja = (
       e.sucursal ? `Sucursal: ${e.sucursal}` : undefined,
       e.direccion,
       [
-        e.municipio ? `Municipio: ${e.municipio}` : '',
-        e.provincia ? `Provincia: ${e.provincia}` : '',
+        e.municipio
+          ? `Municipio: ${nombreUbicacion(e.municipio) ?? e.municipio}`
+          : '',
+        e.provincia
+          ? `Provincia: ${nombreUbicacion(e.provincia) ?? e.provincia}`
+          : '',
       ]
         .filter(Boolean)
         .join('  ·  ') || undefined,
@@ -230,16 +357,25 @@ const dibujarHoja = (
       });
     }
     if (datos.referencia) {
-      doc.text(`e-NCF modificado: ${datos.referencia.ncfModificado}`, {
+      doc.text(textoNcfModificado(datos.referencia), {
         width: anchoDer,
         align: 'right',
       });
       if (datos.referencia.codigoModificacion) {
         doc.text(
-          `Código de modificación: ${datos.referencia.codigoModificacion}`,
+          `Código de modificación: ${
+            CODIGOS_MODIFICACION[datos.referencia.codigoModificacion] ??
+            datos.referencia.codigoModificacion
+          }`,
           { width: anchoDer, align: 'right' }
         );
       }
+    }
+    if (destino) {
+      doc
+        .font('Helvetica-Bold')
+        .text(destino, { width: anchoDer, align: 'right' });
+      doc.font('Helvetica');
     }
     let y = Math.max(yIzq, doc.y) + 8;
 
@@ -293,10 +429,13 @@ const dibujarHoja = (
       (item.recargo ?? 0) - (item.descuento ?? 0) !== 0
         ? formatearMonto((item.recargo ?? 0) - (item.descuento ?? 0))
         : '';
+    const textoLinea = textoLineaDetalle(item);
     const celdas = [
       formatoCantidad.format(item.cantidad),
-      item.nombre,
-      item.unidadMedida ?? '',
+      textoLinea,
+      item.unidadMedida
+        ? (abreviaturaUnidadMedida(item.unidadMedida) ?? item.unidadMedida)
+        : '',
       formatearMonto(item.precioUnitario),
       etiquetaITBIS(item.indicadorFacturacion),
       ajuste,
@@ -304,7 +443,7 @@ const dibujarHoja = (
     ];
     doc.font('Helvetica').fontSize(8);
     const anchoDesc = columnas[1].ancho - relleno * 2;
-    let alto = doc.heightOfString(item.nombre, { width: anchoDesc });
+    let alto = doc.heightOfString(textoLinea, { width: anchoDesc });
     if (item.descripcion) {
       doc.fontSize(7);
       alto += doc.heightOfString(item.descripcion, { width: anchoDesc }) + 1;
@@ -515,8 +654,11 @@ const dibujarRollo = (
     doc.text(`Vence: ${datos.fechaVencimientoSecuencia}`, centrado);
   }
   if (datos.referencia) {
-    doc.text(`e-NCF modificado: ${datos.referencia.ncfModificado}`, centrado);
+    doc.text(textoNcfModificado(datos.referencia), centrado);
   }
+  const destino = leyendaDestino(datos.tipo, opciones.copia);
+  if (destino)
+    doc.font('Helvetica-Bold').text(destino, centrado).font('Helvetica');
   if (datos.comprador) {
     separador();
     const c = datos.comprador;
@@ -530,7 +672,9 @@ const dibujarRollo = (
   separador();
   doc.fontSize(7.5);
   for (const item of datos.items) {
-    doc.font('Helvetica-Bold').text(item.nombre, x, doc.y, { width: ancho });
+    doc
+      .font('Helvetica-Bold')
+      .text(textoLineaDetalle(item), x, doc.y, { width: ancho });
     const ajuste = (item.recargo ?? 0) - (item.descuento ?? 0);
     const detalle = `${formatoCantidad.format(item.cantidad)} x ${formatearMonto(
       item.precioUnitario

@@ -86,6 +86,42 @@ describe('Utils tests', () => {
     }
   });
 
+  it('recibe el tipo 45 solo si se pide', () => {
+    const data = fs
+      .readFileSync(
+        path.resolve(__dirname, './sample/invoice_received.xml'),
+        'utf8'
+      )
+      .replace(/<TipoeCF>\d+<\/TipoeCF>/, '<TipoeCF>45</TipoeCF>')
+      .replace(/<eNCF>E\d\d/, '<eNCF>E45');
+    const estado = (xml: string) =>
+      new DOMParser()
+        .parseFromString(xml, 'text/xml')
+        .getElementsByTagName('Estado')[0].textContent;
+    const rnc =
+      /<RNCComprador>(\d+)<\/RNCComprador>/.exec(data)?.[1] ?? '130862346';
+    expect(
+      estado(
+        senderReceiver.getECFDataFromXML(
+          data,
+          rnc,
+          ReceivedStatus['e-CF Recibido']
+        )
+      )
+    ).toBe(ReceivedStatus['e-CF No Recibido']);
+    expect(
+      estado(
+        senderReceiver.getECFDataFromXML(
+          data,
+          rnc,
+          ReceivedStatus['e-CF Recibido'],
+          undefined,
+          { recibirGubernamental: true }
+        )
+      )
+    ).toBe(ReceivedStatus['e-CF Recibido']);
+  });
+
   it('test convertion', () => {
     const data = fs.readFileSync(
       path.resolve(__dirname, './sample/body_response.txt'),

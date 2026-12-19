@@ -1,5 +1,9 @@
 import { ENVIRONMENT } from '../networking';
 /**
+ * Parámetros en minúsculas y codificación de la Descripción Técnica de
+ * Facturación Electrónica v1.6 de la DGII, pág. 36 a 39 y 58.
+ */
+/**
  * URL del código QR de una factura de consumo (RFCE, menor de RD$250,000)
  * @param rncemisor RNC del emisor
  * @param encf e-NCF

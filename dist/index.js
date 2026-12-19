@@ -36,4 +36,6 @@ exports.default = ecf_1.default;
 __exportStar(require("./representacionImpresa"), exports);
 __exportStar(require("./simulador"), exports);
 __exportStar(require("./cola"), exports);
+__exportStar(require("./formatos"), exports);
+__exportStar(require("./tablas"), exports);
 //# sourceMappingURL=index.js.map

@@ -18,4 +18,5 @@ __exportStar(require("./tipos"), exports);
 __exportStar(require("./AlmacenMemoria"), exports);
 __exportStar(require("./AlmacenArchivo"), exports);
 __exportStar(require("./ColaEnvios"), exports);
+__exportStar(require("./plazos"), exports);
 //# sourceMappingURL=index.js.map

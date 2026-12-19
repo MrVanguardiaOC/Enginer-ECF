@@ -34,6 +34,11 @@ export interface OpcionesColaEnvios {
     alCambiarEstado?: (item: ItemCola, anterior: EstadoCola | undefined) => void;
     /** Se llama si `procesar()` falla en una pasada automática. */
     alError?: (error: unknown) => void;
+    /**
+     * Feriados (`YYYY-MM-DD`) que no cuentan en los 15 días hábiles para
+     * subsanar un Aceptado Condicional. Sábados y domingos ya se saltan.
+     */
+    feriados?: readonly string[];
 }
 export interface OpcionesEncolar {
     /** Datos tuyos que viajan con el documento. No pongas secretos. */

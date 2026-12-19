@@ -23,7 +23,15 @@ var ReceivedStatus;
     ReceivedStatus["e-CF No Recibido"] = "1";
 })(ReceivedStatus || (exports.ReceivedStatus = ReceivedStatus = {}));
 /**
- * No se deben recibir estos tipos de e-NCF
+ * Tipos que no se reciben de otro contribuyente: "Tipo de comprobantes 32,
+ * 41, 43, 45, 46 y 47 no aplican para ser enviados a otro contribuyente"
+ * (Descripción Técnica de Facturación Electrónica v1.6, Recepción e-CF).
+ *
+ * El 45 (gubernamental) está en revisión: en octubre de 2023 la DGII
+ * respondió en su centro de ayuda que "la secuencia Gubernamental (45), si
+ * aplica para ser enviado al contribuyente" y que el documento se estaba
+ * revisando. Para recibirlo, pasa `{ recibirGubernamental: true }` a
+ * `getECFDataFromXML`.
  */
 exports.excludedEncfType = ['32', '41', '43', '45', '46', '47'];
 exports.validEncfType = ['31', '33', '34', '44'];
@@ -149,14 +157,22 @@ class SenderReceiver {
         }
     };
     /**
-     * Arma la respuesta XML del endpoint del receptor (acuse de recibo ARECF)
+     * Arma la respuesta XML del endpoint del receptor (acuse de recibo ARECF),
+     * según el Formato Acuse de Recibo v1.0 de la DGII:
+     *
+     * - `RNCComprador` es el RNC de quien emite el acuse, o sea, el receptor.
+     * - `CodigoMotivoNoRecibido` va solo cuando el estado es 1 (no recibido), y
+     *   en ese caso es obligatorio.
+     *
      * @param xml e-CF recibido
      * @param receptorRNC RNC del receptor
      * @param status Estado del acuse
      * @param code Código del motivo, si no se recibió
+     * @param opciones `recibirGubernamental` para aceptar el tipo 45
      * @returns El acuse en XML, SIN firmar
+     * @throws Error si el estado es "no recibido" y no hay código de motivo
      */
-    getECFDataFromXML = (xml, receptorRNC, status, code) => {
+    getECFDataFromXML = (xml, receptorRNC, status, code, opciones = {}) => {
         if (typeof xml === 'string')
             (0, xmlSeguro_1.asegurarXmlSinDoctype)(xml);
         const xmlDoc = typeof xml === 'string'
@@ -170,13 +186,22 @@ class SenderReceiver {
         if (!eNCF || !TipoeCF || !RNCEmisor) {
             throw new Error('Invalid e-CF: eNCF, TipoeCF and RNCEmisor are required to build the ARECF');
         }
-        if (TipoeCF && exports.excludedEncfType.includes(TipoeCF)) {
+        if (TipoeCF &&
+            exports.excludedEncfType.includes(TipoeCF) &&
+            !(opciones.recibirGubernamental && TipoeCF === '45')) {
             code = NoReceivedCode['Error de especificación']; // Documento no válido
             status = ReceivedStatus['e-CF No Recibido'];
         }
         if (receptorRNC !== RNCComprador) {
             code = NoReceivedCode['RNC Comprador no corresponde']; // Documento no válido
             status = ReceivedStatus['e-CF No Recibido'];
+        }
+        if (status === ReceivedStatus['e-CF Recibido']) {
+            // El motivo solo aplica cuando no se recibe
+            code = undefined;
+        }
+        else if (!code) {
+            throw new Error('Un acuse "e-CF No Recibido" necesita el código del motivo (1 al 4)');
         }
         const data = {};
         Object.assign(data, {
@@ -187,7 +212,8 @@ class SenderReceiver {
                 DetalleAcusedeRecibo: {
                     Version: '1.0',
                     RNCEmisor,
-                    RNCComprador,
+                    // Quien emite el acuse: el receptor (Formato ARECF, campo 3)
+                    RNCComprador: receptorRNC,
                     eNCF,
                     Estado: status,
                     CodigoMotivoNoRecibido: code,

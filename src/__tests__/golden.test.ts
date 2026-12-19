@@ -57,7 +57,9 @@ describe('Byte-for-byte compatibility with the original engine', () => {
   // customer_receipt.xml ya trae una firma. xml-crypto 6.1.2 (el de la 1.11.0)
   // quitaba esa firma anterior del nuevo resumen, así que la segunda firma no
   // verificaba. La 6.4 la incluye, como pide XMLDSig; el archivo de referencia
-  // de ese caso se regeneró (la primera firma no cambia).
+  // de ese caso se regeneró (la primera firma no cambia). En la 2.7.0 se
+  // regeneró otra vez: la firma anterior trae etiquetas vacías y ahora el
+  // resumen usa la forma canónica <X></X>, la misma que calcula la DGII.
   it.each(cases)('%s is identical', (goldenName, input, root) => {
     const xml = fs.readFileSync(path.resolve(__dirname, input), 'utf8');
     expect(signature.signXml(xml, root)).toBe(golden(goldenName));

@@ -2,6 +2,18 @@ import crypto from 'crypto';
 import { DOMParser } from '@xmldom/xmldom';
 
 /**
+ * xmldom escribe un elemento vacío como `<Comprador/>`, pero la forma canónica
+ * (C14N) que firma la DGII lo escribe como `<Comprador></Comprador>`. Sin esto,
+ * un documento con una etiqueta vacía salía con un resumen distinto al que
+ * calcula cualquier verificador, y la firma no cuadraba.
+ */
+export const expandirVacios = (xml: string): string =>
+  xml.replace(
+    /<([A-Za-z_][\w.:-]*)((?:\s+[^\s=/>]+="[^"]*")*)\s*\/>/g,
+    '<$1$2></$1>'
+  );
+
+/**
  * Resumen SHA-256 del XML canónico, calculado como lo hace la DGII (y su
  * implementación de referencia en .NET).
  *
@@ -22,7 +34,7 @@ export class Digest {
 
     return crypto
       .createHash('sha256')
-      .update(doc.toString(), 'utf8')
+      .update(expandirVacios(doc.toString()), 'utf8')
       .digest('base64');
   };
 

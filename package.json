@@ -1,6 +1,6 @@
 {
   "name": "dgii-ecf",
-  "version": "2.2.0",
+  "version": "2.9.0",
   "description": "Motor de facturación electrónica (e-CF) de la DGII de República Dominicana para Node.js: lectura de .p12, firma XMLDSig, autenticación por semilla, envío y consulta de e-CF. Basado en dgii-ecf de Victor Santos.",
   "private": true,
   "license": "MIT",

@@ -17,3 +17,5 @@ export default ECF;
 export * from './representacionImpresa';
 export * from './simulador';
 export * from './cola';
+export * from './formatos';
+export * from './tablas';

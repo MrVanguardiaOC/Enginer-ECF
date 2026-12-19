@@ -24,7 +24,12 @@ export interface DetalleAcusedeRecibo {
     RNCComprador: Rnccomprador;
     eNCF: ENcf;
     Estado: Estado;
+    /** Solo cuando `Estado` es 1: 1 especificación, 2 firma, 3 duplicado, 4 RNC comprador. */
+    CodigoMotivoNoRecibido?: CodigoMotivoNoRecibido;
     FechaHoraAcuseRecibo: FechaHoraAcuseRecibo;
+}
+export interface CodigoMotivoNoRecibido {
+    _text: string;
 }
 export interface Version {
     _text: string;

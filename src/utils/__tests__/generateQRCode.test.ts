@@ -282,7 +282,7 @@ describe('generateQRCode', () => {
       );
 
       expect(url).toBe(
-        'https://ecf.dgii.gov.do/testecf/consultatimbre?rncemisor=130862346&RncComprador=111111&encf=E310004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003%3A05%3A27&codigoseguridad=BucMq7'
+        'https://ecf.dgii.gov.do/testecf/consultatimbre?rncemisor=130862346&rnccomprador=111111&encf=E310004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003:05:27&codigoseguridad=BucMq7'
       );
     });
 
@@ -446,9 +446,9 @@ describe('generateQRCode', () => {
         ENVIRONMENT.DEV
       );
 
-      expect(url).not.toContain('RncComprador=111111');
+      expect(url).not.toContain('rnccomprador=111111');
       expect(url).toBe(
-        'https://ecf.dgii.gov.do/testecf/consultatimbre?rncemisor=130862346&encf=E430004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003%3A05%3A27&codigoseguridad=BucMq7'
+        'https://ecf.dgii.gov.do/testecf/consultatimbre?rncemisor=130862346&encf=E430004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003:05:27&codigoseguridad=BucMq7'
       );
     });
 
@@ -464,9 +464,9 @@ describe('generateQRCode', () => {
         ENVIRONMENT.DEV
       );
 
-      expect(url).not.toContain('RncComprador=111111');
+      expect(url).not.toContain('rnccomprador=111111');
       expect(url).toBe(
-        'https://ecf.dgii.gov.do/testecf/consultatimbre?rncemisor=130862346&encf=E470004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003%3A05%3A27&codigoseguridad=BucMq7'
+        'https://ecf.dgii.gov.do/testecf/consultatimbre?rncemisor=130862346&encf=E470004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003:05:27&codigoseguridad=BucMq7'
       );
     });
 
@@ -482,7 +482,7 @@ describe('generateQRCode', () => {
         ENVIRONMENT.DEV
       );
 
-      expect(url).not.toContain('RncComprador=111111');
+      expect(url).not.toContain('rnccomprador=111111');
     });
 
     it('should exclude RncComprador for e47 type (lowercase)', () => {
@@ -497,7 +497,7 @@ describe('generateQRCode', () => {
         ENVIRONMENT.DEV
       );
 
-      expect(url).not.toContain('RncComprador=111111');
+      expect(url).not.toContain('rnccomprador=111111');
     });
 
     /**
@@ -515,9 +515,9 @@ describe('generateQRCode', () => {
         ENVIRONMENT.DEV
       );
 
-      expect(url).not.toContain('RncComprador=');
+      expect(url).not.toContain('rnccomprador=');
       expect(url).toBe(
-        'https://ecf.dgii.gov.do/testecf/consultatimbre?rncemisor=130862346&encf=E310004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003%3A05%3A27&codigoseguridad=BucMq7'
+        'https://ecf.dgii.gov.do/testecf/consultatimbre?rncemisor=130862346&encf=E310004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003:05:27&codigoseguridad=BucMq7'
       );
     });
 
@@ -536,7 +536,7 @@ describe('generateQRCode', () => {
         ENVIRONMENT.DEV
       );
 
-      expect(url).toContain('fechafirma=14-11-2023%2003%3A05%3A27');
+      expect(url).toContain('fechafirma=14-11-2023%2003:05:27');
     });
 
     /**
@@ -555,7 +555,7 @@ describe('generateQRCode', () => {
       );
 
       expect(url).toBe(
-        'https://ecf.dgii.gov.do/certecf/consultatimbre?rncemisor=130862346&RncComprador=111111&encf=E310004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003%3A05%3A27&codigoseguridad=BucMq7'
+        'https://ecf.dgii.gov.do/certecf/consultatimbre?rncemisor=130862346&rnccomprador=111111&encf=E310004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003:05:27&codigoseguridad=BucMq7'
       );
     });
 
@@ -572,7 +572,7 @@ describe('generateQRCode', () => {
       );
 
       expect(url).toBe(
-        'https://ecf.dgii.gov.do/ecf/consultatimbre?rncemisor=130862346&RncComprador=111111&encf=E310004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003%3A05%3A27&codigoseguridad=BucMq7'
+        'https://ecf.dgii.gov.do/ecf/consultatimbre?rncemisor=130862346&rnccomprador=111111&encf=E310004567002&fechaemision=13-11-2022&montototal=180000.00&fechafirma=14-11-2023%2003:05:27&codigoseguridad=BucMq7'
       );
     });
 

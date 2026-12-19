@@ -10,6 +10,7 @@ const isSummaryInvoice_1 = require("../utils/isSummaryInvoice");
 const encf_1 = require("../validation/encf");
 const preEnvio_1 = require("../validation/preEnvio");
 const AlmacenMemoria_1 = require("./AlmacenMemoria");
+const plazos_1 = require("./plazos");
 const tipos_1 = require("./tipos");
 /** Lo lanza `encolar` cuando el e-NCF ya está en la cola con otro XML. */
 class ENCFDuplicadoError extends Error {
@@ -155,6 +156,7 @@ class ColaEnvios {
             rfce,
             codigoSeguridad,
             rncComprador: lector.texto('Encabezado/Comprador/RNCComprador'),
+            firmadoEn: (0, plazos_1.leerFechaHoraFirma)(lector.texto('FechaHoraFirma')),
             huella: suHuella,
             nombreArchivo: (0, encf_1.nombreArchivoECF)(rncEmisor, encf),
             estado: 'pendiente',
@@ -265,11 +267,13 @@ class ColaEnvios {
     }
     /** Guarda cambios con control de versión. `undefined` si otro proceso se adelantó. */
     async cambiar(item, cambios) {
+        const ahora = this.op.ahora();
         const nuevo = {
             ...item,
             ...cambios,
+            ...(0, plazos_1.marcasDePlazo)(item, cambios, ahora, this.opciones.feriados),
             version: item.version + 1,
-            actualizado: this.op.ahora(),
+            actualizado: ahora,
         };
         if (!(await this.almacen.actualizar(nuevo, item.version)))
             return undefined;
