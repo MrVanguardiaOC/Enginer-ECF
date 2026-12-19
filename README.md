@@ -14,7 +14,7 @@ Trae factura impresa en PDF con QR, cola de envíos que no duplica e-CF y una DG
 [![Node](https://img.shields.io/badge/node-%E2%89%A520-339933?logo=node.js&logoColor=white)](#-instalaci%C3%B3n)
 [![pnpm](https://img.shields.io/badge/pnpm-12-F69220?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Pruebas](https://img.shields.io/badge/pruebas-364%20pasan-brightgreen)](#-pruebas)
+[![Pruebas](https://img.shields.io/badge/pruebas-404%20pasan-brightgreen)](#-pruebas)
 [![Auditoría](https://img.shields.io/badge/pnpm%20audit%20--prod-0%20vulnerabilidades-brightgreen)](./SECURITY.md)
 [![Seguridad](https://img.shields.io/badge/seguridad-ver%20SECURITY.md-blueviolet)](./SECURITY.md)
 
@@ -55,7 +55,7 @@ Trae factura impresa en PDF con QR, cola de envíos que no duplica e-CF y una DG
 | 🎟️ **Autenticación** | Semilla, firma y token automáticos; token guardado por instancia y por destino, renovado antes de vencer. |
 | 📤 **Envíos** | e-CF, resumen RFCE, aprobación comercial y anulación de rangos, con reintentos seguros. |
 | 🔎 **Consultas** | TrackId, estado, directorio de receptores, resúmenes y estatus de los servicios. |
-| ✅ **Validación previa** | RNC, cédula, e-NCF, montos, fechas, notas de crédito y firma, sin llamar a la DGII. |
+| ✅ **Validación previa** | RNC, cédula, e-NCF, fechas, notas de crédito, firma, estructura de cada tipo y cuadre de ítems con totales e impuestos (ITBIS, ISC y otros), sin llamar a la DGII. |
 | 🤝 **Emisor-receptor** | Semilla propia, verificación de firma, token JWT, acuse de recibo (ARECF) y aprobación comercial (ACECF). |
 | 🖨️ **Factura impresa** | PDF en carta, A4 o rollo de 80 mm, con el QR de consulta, código de seguridad y fecha de firma. |
 | 📬 **Cola de envíos** | Reintentos con espera creciente, idempotencia por e-NCF y consulta a la DGII antes de reenviar. |
@@ -199,37 +199,81 @@ nombreArchivoECF('101850043', 'E310000000001'); // '101850043E310000000001.xml'
 `validarECFAntesDeEnviar(xml, opciones)` devuelve
 `{ valido, errores, advertencias, destino, nombreArchivo }`.
 
-| Revisa | Gravedad |
-|---|---|
-| XML bien formado, raíz `<ECF>`, sin `<!DOCTYPE>` | ❌ error |
-| `TipoeCF`, `eNCF`, `RNCEmisor`, `FechaEmision`, `MontoTotal` presentes | ❌ error |
-| e-NCF de 13 caracteres y del mismo tipo que `TipoeCF` | ❌ error |
-| RNC y cédula de 9 u 11 dígitos | ❌ error |
-| Fecha real `DD-MM-AAAA`; monto numérico y no negativo; al menos un ítem | ❌ error |
-| `FechaVencimientoSecuencia` presente salvo en 32 y 34, y no vencida a la fecha de emisión | ❌ error |
-| Tipo 31 con RNC del comprador | ❌ error |
-| Tipo 32 de RD$250,000 o más con identificación del comprador | ❌ error |
-| Notas 33 y 34 con comprobante y fecha modificados | ❌ error |
-| Nota de crédito 34: `IndicadorNotaCredito` 1 si pasan de 30 días calendario, 0 si no (Formato e-CF, campo 5) | ❌ error |
-| **Cuadre de ítems con totales** (`validarCuadreTotales`, ver abajo) | ❌ error / ⚠️ redondeo |
-| `FechaLimitePago` en ventas a crédito (`TipoPago` 2), no antes de la emisión y nunca en el 43 | ❌ error |
-| Forma de pago 5 (bonos o certificados de regalo) solo en el 32; sin `TablaFormasPago` en 34 y 43 | ❌ error |
-| `RNCComprador` e `IdentificadorExtranjero` nunca juntos; sin `IndicadorEnvioDiferido` en 41, 43 y 47; sin descuentos globales en 43 y 47 | ❌ error |
-| `IndicadorFacturacion` 4 (exento) en 43, 44 y 47, y 3 (tasa 0 %) en 46; el 47 siempre servicio | ❌ error |
-| Unidad de medida en la Tabla IV (1 a 62); provincia y municipio en la Tabla III | ❌ error |
-| Municipio de otra provincia, o código de municipio en `Provincia` | ⚠️ advertencia |
-| Firma presente (con `requiereFirma: true`) | ❌ error |
-| Estructura del tipo según su XSD: `Comprador`, `RNCComprador`, `TipoIngresos`, `TipoPago`, `IndicadorMontoGravado`, retención por ítem y totales que no van en ese tipo (`REGLAS_XSD_POR_TIPO`) | ❌ error |
-| Listas cerradas del XSD: `TipoIngresos` 01 a 06, `TipoPago` 1 a 3, `FormaPago` 1 a 8, `IndicadorFacturacion` 0 a 4, `CodigoModificacion` 1 a 5, monedas (`VALORES_XSD`) | ❌ error |
-| `MontoTotal` con hasta 16 enteros y 2 decimales; teléfono `809-555-0100`; hasta 1000 ítems (10,000 en las notas 33 y 34, según su XSD) | ❌ error |
-| `NCFModificado` de 11, 13 o 19 caracteres en las notas 33 y 34 | ❌ error |
-| Texto más largo que el XSD (`NombreItem` 80, etc.) ya firmado | ❌ error |
-| Dígito verificador del RNC o la cédula | ⚠️ advertencia |
-| Fecha de emisión en el futuro (hora de RD) | ⚠️ advertencia |
-| Tipo 32 de RD$250,000 o más sin razón social | ⚠️ advertencia |
-| Vencimiento en un 32 o 34, o posterior al 31 de diciembre del año siguiente a la emisión | ⚠️ advertencia |
-| Nota de crédito de más de 30 días: ya no rebaja el ITBIS | ⚠️ advertencia |
-| Texto más largo que el XSD sin firmar (`signXml` lo recorta al firmar) | ⚠️ advertencia |
+#### Cómo leer la tabla
+
+Las tablas de abajo son la lista de lo que el motor revisa en tu e-CF
+**antes** de mandarlo a la DGII. No son errores del motor ni cosas que tengas
+que configurar: son los fallos más comunes que la DGII rechazaría, revisados
+en tu máquina para que los corrijas antes de enviar.
+
+| Gravedad | Qué significa | Qué pasa |
+|---|---|---|
+| ❌ **error** | La DGII rechazaría el e-CF o lo dejaría Aceptado Condicional. | `valido` es `false`. `ColaEnvios` no lo encola y el `SimuladorDGII` lo rechaza. Corrige el XML y vuelve a validar. |
+| ⚠️ **advertencia** | El e-CF se puede enviar, pero algo merece revisión: un RNC antiguo con dígito verificador raro, una fecha en el futuro, un redondeo dentro de la tolerancia de la DGII… | `valido` sigue en `true` y el e-CF se envía. Revisa la advertencia; si el dato está bien, no hay que hacer nada. |
+
+Cada error y cada advertencia trae el campo (`campo`, por ejemplo
+`Encabezado/Totales/MontoTotal`) y un mensaje en español que dice qué está
+mal y, cuando aplica, qué norma lo pide. Ejemplo:
+
+```ts
+const r = validarECFAntesDeEnviar(xml);
+if (!r.valido) {
+  for (const e of r.errores) console.error(`${e.campo}: ${e.mensaje}`);
+}
+for (const a of r.advertencias) console.warn(`${a.campo}: ${a.mensaje}`);
+```
+
+> [!NOTE]
+> Pasar esta validación **no garantiza** que la DGII acepte el e-CF: ella
+> también revisa la firma, el certificado, las secuencias autorizadas y si el
+> e-NCF ya se usó. El motor atrapa antes los errores de contenido. Si de
+> verdad necesitas encolar sin validar, `ColaEnvios` acepta `sinValidar: true`.
+
+Cada fila describe un **problema** en tu e-CF. Si tu e-CF tiene ese problema,
+el motor responde con lo que dice la última columna. Si no lo tiene, no pasa
+nada y esa fila no aparece.
+
+**❌ Errores: hay que corregirlos antes de enviar**
+
+| Si tu e-CF… | Ejemplo | Resultado |
+|---|---|---|
+| no es un XML bien formado, su raíz no es `<ECF>` o trae `<!DOCTYPE>` | falta cerrar una etiqueta | ❌ error |
+| no trae `TipoeCF`, `eNCF`, `RNCEmisor`, `FechaEmision` o `MontoTotal` | sin `<MontoTotal>` | ❌ error |
+| tiene un e-NCF que no mide 13 caracteres o es de otro tipo que `TipoeCF` | `TipoeCF` 31 con e-NCF `E320000000001` | ❌ error |
+| tiene un RNC o cédula que no mide 9 u 11 dígitos | RNC `12345` | ❌ error |
+| tiene una fecha que no existe o no es DD-MM-AAAA, un monto negativo o que no es número, o ningún ítem | `31-02-2026` | ❌ error |
+| no trae `FechaVencimientoSecuencia` (salvo 32 y 34) o la trae ya vencida | secuencia vencida el 31-12-2025 en un e-CF de 2026 | ❌ error |
+| es tipo 31 y **no** trae el RNC del comprador | factura de crédito fiscal sin `RNCComprador` | ❌ error |
+| es tipo 32 de RD$250,000 o más y **no** identifica al comprador | consumo de RD$300,000 sin RNC ni cédula | ❌ error |
+| es nota 33 o 34 y **no** dice qué comprobante modifica ni su fecha | nota de crédito sin `NCFModificado` | ❌ error |
+| es nota de crédito 34 con `IndicadorNotaCredito` equivocado (1 si pasaron más de 30 días, 0 si no) | 45 días después con indicador 0 | ❌ error |
+| tiene ítems que no cuadran con los totales y la diferencia **pasa** la tolerancia de la DGII (la DGII lo dejaría Aceptado Condicional) | ítems que suman 1,000 y `MontoTotal` de 1,050 | ❌ error |
+| tiene un descuento de la Norma 10-07 y `IndicadorMontoGravado` no es 1 | | ❌ error |
+| reemplaza un comprobante de contingencia (`CodigoModificacion` 4) con un NCF de papel de otro tipo, sin fecha o con fecha posterior al e-CF | un B02 reemplazado con un e-CF 31 | ❌ error |
+| es venta a crédito (`TipoPago` 2) sin `FechaLimitePago`, o esa fecha es anterior a la emisión; o la trae un 43 | crédito sin fecha límite | ❌ error |
+| usa la forma de pago 5 (bonos o certificados de regalo) en un tipo que no es 32, o trae `TablaFormasPago` en un 34 o un 43 | | ❌ error |
+| trae `RNCComprador` e `IdentificadorExtranjero` a la vez, `IndicadorEnvioDiferido` en un 41, 43 o 47, o descuentos globales en un 43 o 47 | | ❌ error |
+| tiene un `IndicadorFacturacion` que no va con su tipo (43, 44 y 47 solo exento; 46 solo tasa 0 %), o un 47 que no es servicio | ítem gravado al 18 % en un 44 | ❌ error |
+| tiene una unidad de medida fuera de la Tabla IV (1 a 62) o una provincia o municipio fuera de la Tabla III | `UnidadMedida` 99 | ❌ error |
+| no está firmado, cuando pides `requiereFirma: true` | | ❌ error |
+| trae un bloque o campo que el XSD de su tipo no permite | `Comprador` en un 43 | ❌ error |
+| tiene un valor fuera de las listas del XSD | `TipoPago` 7 | ❌ error |
+| tiene un `MontoTotal` con más de 2 decimales, un teléfono con otro formato que 809-555-0100 o más ítems de los permitidos (1,000; 10,000 en 33 y 34) | `MontoTotal` 100.123 | ❌ error |
+| es nota 33 o 34 con un `NCFModificado` que no mide 11, 13 ni 19 caracteres | | ❌ error |
+| ya está firmado y tiene un texto más largo de lo que permite el XSD | `NombreItem` de 120 caracteres | ❌ error |
+
+**⚠️ Advertencias: se puede enviar, pero revísalo**
+
+| Si tu e-CF… | Ejemplo | Resultado |
+|---|---|---|
+| tiene ítems que no cuadran con los totales, pero la diferencia está **dentro** de la tolerancia de la DGII (± 1 por línea; en el encabezado, 1 por cada línea) | diferencia de 0.40 por redondeo | ⚠️ advertencia |
+| tiene un municipio de otra provincia, o un código de municipio en `Provincia` | | ⚠️ advertencia |
+| tiene un RNC o cédula con dígito verificador que no da (hay RNC antiguos válidos así) | | ⚠️ advertencia |
+| tiene fecha de emisión en el futuro (hora de RD) | | ⚠️ advertencia |
+| es tipo 32 de RD$250,000 o más sin razón social del comprador | | ⚠️ advertencia |
+| trae vencimiento en un 32 o 34, o uno posterior al 31 de diciembre del año siguiente | | ⚠️ advertencia |
+| es nota de crédito de más de 30 días (ya no rebaja el ITBIS) | | ⚠️ advertencia |
+| no está firmado y tiene un texto más largo que el XSD (`signXml` lo recorta al firmar) | | ⚠️ advertencia |
 
 #### 🧮 Cuadre de ítems con totales
 
@@ -357,8 +401,14 @@ Lo que el motor cuida de los formatos ARECF y ACECF v1.0 de la DGII:
   su XSD, revisa que la fecha de emisión exista y limita el motivo del rechazo
   a 250 caracteres.
 - El formato ACECF dice que la DGII recibe la aprobación o el rechazo comercial
-  de e-CF que ya aceptó. La aprobación es opcional para el comprador y no se
-  arma para los tipos 32, 41, 43, 46 y 47 (`TIPOS_SIN_APROBACION_COMERCIAL`).
+  de e-CF que ya aceptó. La aprobación es opcional para el comprador, no tiene
+  plazo fijo y no se arma para los tipos 32, 41, 43, 46 y 47
+  (`TIPOS_SIN_APROBACION_COMERCIAL`).
+- El acuse responde "no recibido" (error de especificación) a los tipos que no
+  se envían a otro contribuyente: 32, 41, 43, 45, 46 y 47. Para recibir el
+  gubernamental (45), pasa `{ recibirGubernamental: true }` como quinto
+  argumento de `getECFDataFromXML` (ver
+  [Pendiente de validar](#pendiente-de-validar)).
 
 Servicios que debe publicar el receptor, según la Descripción Técnica de
 Facturación Electrónica v1.6 de la DGII (pág. 52 a 60): HTTPS, REST, puertos
@@ -398,12 +448,12 @@ await writeFile('E310000000001.pdf', pdf);
 
 | Qué lleva | Detalle |
 |---|---|
-| 🧾 Encabezado | Emisor, RNC, tipo de e-CF, e-NCF, fecha de emisión y vencimiento de la secuencia (no se imprime en 32 y 34). En las notas, el e-NCF modificado con su fecha y el código de modificación. |
+| 🧾 Encabezado | Emisor, RNC, tipo de e-CF, e-NCF, fecha de emisión y vencimiento de la secuencia (no se imprime en 32 y 34). En las notas, el e-NCF modificado con su fecha y el código de modificación en palabras ("Corrige montos del NCF modificado"). |
 | 📑 Original o copia | "Original para el adquirente o usuario" o "Copia para el emisor o vendedor" en 31, 33, 34, 44 y 45. |
 | 👤 Comprador | Razón social y RNC o cédula, cuando el e-CF los trae. |
 | 📋 Detalle | Cantidad, descripción, unidad, precio, ITBIS (18 %, 16 %, 0 %, exento), descuento, recargo y valor. El ítem exento lleva una "E" a la izquierda y el código del ítem va delante del nombre cuando el e-CF lo trae. |
-| ➕ Totales | Gravado por tasa, exento, ITBIS, ISC y demás impuestos, total, moneda extranjera si aplica. |
-| 🔳 QR | Abajo a la izquierda, 28 mm con su margen blanco, con el código de seguridad y la fecha de firma debajo. |
+| ➕ Totales | Descuentos y recargos globales con su descripción y porcentaje, gravado, exento, total ISC, ITBIS, CDT, propina legal, otros impuestos, total y moneda extranjera si aplica. En la línea, grados de alcohol y PVP cuando el ítem los trae. |
+| 🔳 QR | Abajo a la izquierda, a 2 cm del borde, 28 mm con su margen blanco (22 mm de código + 3 mm por lado), con el código de seguridad y la fecha de firma debajo. En el rollo, abajo al centro. |
 | 📄 Varias páginas | Encabezado, QR y código en cada página, totales en la última y "Página X de Y". |
 | 🧻 Rollo de 80 mm | Por defecto para las facturas de consumo (32) menores de RD$250,000. Se puede pedir `carta` o `a4` en cualquier caso. |
 
@@ -421,8 +471,9 @@ arma el enlace del QR (`consultatimbre`, o `consultatimbrefc` para el consumo me
 > como en los modelos del Informe para dispositivos de mano. El código de
 > modificación sale en palabras y se imprimen los grados de alcohol, el PVP,
 > el total ISC, la CDT, la propina legal y los descuentos o recargos globales
-> con su descripción y porcentaje (§18.2.1 y §18.2.2). Las funciones `generateEcfQRCodeURL` y `generateFcQRCodeURL` de la 1.x usan las
-> mismas reglas (`rnccomprador` en minúsculas desde la 2.8.0).
+> con su descripción y porcentaje (§18.2.1 y §18.2.2). Las funciones
+> `generateEcfQRCodeURL` y `generateFcQRCodeURL` de la 1.x usan las mismas
+> reglas (`rnccomprador` en minúsculas desde la 2.8.0).
 
 ---
 
@@ -483,8 +534,8 @@ hábiles, sin sábados, domingos ni feriados. El calendario de feriados cambia
 cada año, así que se pasa en la cola: `new ColaEnvios(ecf, { feriados:
 feriadosRD(2027) })`. `feriadosRD(anio)` los calcula con la Ley 139-97;
 compáralos con el calendario que publica el Ministerio de Trabajo.
-`sumarDiasHabiles(desde, dias, feriados)` hace la cuenta suelta. La subsanación se hace con una nota de crédito o débito
-(Norma 01-2020, art. 12).
+`sumarDiasHabiles(desde, dias, feriados)` hace la cuenta suelta. La
+subsanación se hace con una nota de crédito o débito (Norma 01-2020, art. 12).
 
 Las 72 horas se cuentan desde `FechaHoraFirma`, leída como hora de República
 Dominicana (UTC-4), según el Instructivo de Contingencia de Facturación
@@ -606,7 +657,7 @@ B0100000005|20261203|03
 |---|---|
 | 📅 Período | `AAAAMM` desde mayo 2018 (art. 14 de la norma); los meses anteriores van con los formatos viejos. |
 | 🪪 Remitente y terceros | RNC (9 dígitos) o cédula (11) con su dígito verificador; en el 607 también pasaporte (tipo 3). El tipo de id sale del largo. |
-| 🔢 Comprobantes | Forma de NCF serie B, de e-NCF o de NCF anterior a 2019; sin repetidos en el mismo envío. |
+| 🔢 Comprobantes | En el 606 y el 607, NCF serie B, e-NCF o NCF anterior a 2019. En el 608, solo NCF de papel (11 o 19 posiciones; series A, B, P o Q): un e-NCF sin usar se anula con la ANECF. Sin repetidos en el mismo envío. |
 | 🗓️ Fechas | `AAAAMMDD`; acepta también `DD-MM-AAAA`, `AAAA-MM-DD` o `Date`, y rechaza fechas que no existen. |
 | 💵 Montos | Con punto decimal y dos decimales, sin separador de miles, no negativos y hasta 12 posiciones con el punto. |
 | 🧮 Cálculos del 606 | Total facturado = servicios + bienes (campo 10); ITBIS por adelantar = ITBIS facturado − ITBIS llevado al costo (campo 15). |
@@ -668,18 +719,23 @@ máximo de 4,999 registros.
 | `tieneDoctype` / `asegurarXmlSinDoctype` | Detecta o rechaza XML con `<!DOCTYPE>`. |
 | `validarRNCoCedula`, `desglosarENCF`, `construirENCF`, `nombreArchivoECF` | Identificadores y e-NCF. |
 | `validarECFAntesDeEnviar` | Revisión completa antes de enviar. |
-| `crearAprobacionComercial` | Arma una aprobación comercial (ACECF). |
+| `validarCuadreTotales` / `revisarCuadreTotales`, `redondearDGII` | Cuadre de ítems con totales e impuestos, y redondeo de la DGII. |
+| `esReemplazoContingencia`, `TIPO_ECF_POR_TIPO_NCF` | Reconoce el e-CF que reemplaza un comprobante de papel de contingencia (va solo a la DGII). |
+| `IMPUESTOS_ADICIONALES`, `MONEDAS`, `UNIDADES_MEDIDA`, `PROVINCIAS_MUNICIPIOS`, `nombreUbicacion`, `abreviaturaUnidadMedida` | Tablas I a IV del Formato e-CF. |
+| `crearAprobacionComercial` / `TIPOS_SIN_APROBACION_COMERCIAL` | Arma una aprobación comercial (ACECF) y los tipos que no la llevan. |
 | `crearAnulacionENCF` | Arma la anulación de secuencias de e-NCF (ANECF). |
 | `generarRepresentacionImpresa` | PDF de la factura con su QR. |
 | `extraerDatosImpresion` / `urlCodigoQR` | Datos para imprimir y enlace del QR. |
 | `leyendaDestino` / `textoLineaDetalle` | Leyenda de original o copia y texto de cada línea del detalle impreso. |
+| `LEYENDA_ENVIO_DIFERIDO`, `LEYENDA_CONTINGENCIA`, `leyendaDocumentoSinECF`, `CODIGOS_MODIFICACION` | Leyendas oficiales y códigos de modificación en palabras. |
 | `ColaEnvios`, `AlmacenMemoria`, `AlmacenArchivo` | Cola de envíos con reintentos. |
-| `revisarPlazosDGII` | Alertas de los plazos de 24 horas y 15 días de la Norma 01-2020 y de las 72 horas de envío en contingencia. |
+| `revisarPlazosDGII` | Alertas de los plazos de 24 horas y 15 días hábiles de la Norma 01-2020 y de las 72 horas de envío en contingencia. |
+| `sumarDiasHabiles`, `sumarDiasCalendario`, `feriadosRD`, `plazosContingencia` | Cuenta de días hábiles, feriados de la Ley 139-97 y plazos de contingencia. |
 | `leerFechaHoraFirma` | Convierte `FechaHoraFirma` (hora de RD) a epoch ms. |
 | `SimuladorDGII` | DGII falsa para pruebas. |
 | `generarFormato606` / `TIPOS_COSTOS_GASTOS_606`, `TIPOS_RETENCION_ISR_606`, `FORMAS_PAGO_606` | Formato 606 de compras, con su TXT. |
 | `generarFormato607` / `TIPOS_INGRESO_607` | Formato 607 de ventas, con su TXT. |
-| `generarFormato608` / `TIPOS_ANULACION_608` | Formato 608 de comprobantes anulados, con su TXT. |
+| `generarFormato608` / `TIPOS_ANULACION_608`, `esNCFFormato608` | Formato 608 de comprobantes anulados, con su TXT. |
 | `revisarPeriodo`, `revisarPeriodoNG0718`, `fechaFormato`, `fechaLimiteEnvioFormato`, `nombreArchivoFormato`, `montoFormato`, `armarTxtFormato`, `umbralConsumo607` | Piezas comunes de los formatos de envío. |
 
 ---
@@ -721,7 +777,7 @@ try {
 ## 🧪 Pruebas
 
 ```bash
-pnpm test        # 364 pruebas, sin conexión a la DGII
+pnpm test        # 404 pruebas, sin conexión a la DGII
 pnpm typecheck
 pnpm lint
 pnpm build
@@ -899,10 +955,11 @@ de contingencia (§19) y las medidas del QR (§18). Siguen abiertos:
    Hasta que la DGII apruebe ese set, no se puede decir que el motor
    funciona en producción.
 2. **Los puntos que la DGII no aclara.** Son los de la lista de arriba:
+   - descuentos globales con ITBIS incluido e ISC con ítems a varias tasas;
+   - QR versión 8, que no alcanza para la URL completa;
    - plazo de la aprobación comercial;
-   - tipo 45 en la recepción;
-   - descuentos globales con ITBIS incluido;
    - ancho del rollo;
+   - tipo 45 en la recepción;
    - texto del Decreto 293-11.
 
    El motor toma la lectura más prudente y la documenta, pero solo la DGII
